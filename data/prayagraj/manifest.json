@@ -1,0 +1,38 @@
+{
+ "id":"prayagraj-registration","kind":"reference",
+ "example":["I want to join the library","मुझे पुस्तकालय की सदस्यता चाहिए","Mujhe library join karni hai"],
+ "documents":[
+ {"id":"membership","title":"Library Membership","authority":"Government Public Library Prayagraj","file":"membership.txt","url":"https://www.gplp.up.gov.in/membership","version":"2026-12-29 excerpt","checked":"2026-12-29","status":"source_checked"},
+ {"id":"services","title":"Our Services","authority":"Government Public Library Prayagraj","file":"services.txt","url":"https://www.gplp.up.gov.in/services/services","version":"2026-12-29 excerpt","checked":"2026-12-29","status":"source_checked"},
+ {"id":"contact","title":"Contact Us","authority":"Government Public Library Prayagraj","file":"contact.txt","url":"https://www.gplp.up.gov.in/contact","version":"2026-12-29 excerpt","checked":"2026-12-29","status":"source_checked"}
+ ],
+ "rules":[
+ {"key":"join","role":"pathway","name":["Prayagraj library membership","प्रयागराज पुस्तकालय सदस्यता","Prayagraj library membership"],
+ "aliases":["library card","library pass","library join","library membership","library ki membership","library ka card","join the library","join a library","join prayagraj public library","library member","पुस्तकालय","लाइब्रेरी","सदस्यता","पुस्तकालय सदस्यता","लाइब्रेरी कार्ड"],
+ "all_terms":[["library","pustakalaya","pustakalay","books"],["card","join","sign up","membership","register","enrol","enroll","registration","member","judna","banana","banwana","borrow","apply"]],
+ "explain":["Let’s prepare for membership at Government Public Library Prayagraj.","आइए प्रयागराज के राजकीय पुस्तकालय की सदस्यता की तैयारी करें।","Chaliye Prayagraj Public Library ki membership ke liye taiyari karein."],
+ "refs":[["membership",1,"Library Membership","Join our prestigious library community"]]},
+ {"key":"identity","role":"required","name":["Identity proof","पहचान प्रमाण","ID proof"],
+ "aliases":["id","identification","identity","id proof","photo id","pehchan","pahchan","पहचान","आईडी","पहचान पत्र"],
+ "question":["Do you have both the original ID and a photocopy?","क्या आपके पास पहचान प्रमाण की मूल प्रति और फोटोकॉपी दोनों हैं?","ID ka original aur photocopy dono hain?"],
+ "explain":["For ID proof, the library lists both the original and a photocopy.","पहचान के लिए मूल प्रमाण और फोटोकॉपी दोनों चाहिए।","ID proof ka original aur photocopy dono chahiye."],
+ "refs":[["services",1,"Registration Requirements","Valid ID Proof (Original & Photocopy)"]]},
+ {"key":"address","role":"required","name":["Address proof","पते का प्रमाण","Address proof"],
+ "aliases":["address","residence proof","address proof","pate ka proof","pata proof","पते","निवास","पता प्रमाण","एड्रेस"],
+ "question":["Do you have address proof in original and photocopy?","क्या पते का मूल प्रमाण और उसकी फोटोकॉपी दोनों हैं?","Address proof ka original aur photocopy dono hain?"],
+ "explain":["For your address, bring the original proof and a photocopy.","पते का मूल प्रमाण और उसकी फोटोकॉपी लाएँ।","Address proof ka original aur photocopy saath laayein."],
+ "refs":[["services",1,"Registration Requirements","Valid Address Proof (Original & Photocopy)"]]},
+ {"key":"photos","role":"required","name":["Two recent photos","दो हाल की तस्वीरें","Do recent photos"],
+ "aliases":["photo","photos","photographs","picture","pictures","photograph","तस्वीर","फोटो","तस्वीरें","तस्वीरों","tasveer"],
+ "question":["Do you have two recent passport-size photos?","क्या आपके पास हाल की दो पासपोर्ट आकार की फोटो हैं?","Do recent passport-size photos hain?"],
+ "explain":["The library asks for two recent passport-size photos.","हाल की दो पासपोर्ट आकार की फोटो चाहिए।","Do recent passport-size photos chahiye."],
+ "refs":[["services",1,"Registration Requirements","Two Passport Size Recent Photographs"]]},
+ {"key":"fee","role":"info","name":["Registration fee","पंजीकरण शुल्क","Registration fee"],"aliases":["fee","fees","registration cost","registration charge","registration price","शुल्क","फीस","fees kitni","paisa","पैसे"],
+ "explain":["Registration is ₹100. This does not cover the question of borrowing deposits.","पंजीकरण शुल्क ₹100 है। यह उधार की जमा राशि की जानकारी नहीं है।","Registration fee ₹100 hai. Borrowing deposit alag se confirm karein."],
+ "refs":[["membership",1,"Borrower Rules & Regulations","Registration fee Rs. 100 only."]]},
+ {"key":"contact","role":"referral","name":["Library contact","पुस्तकालय से संपर्क","Library contact"],
+ "aliases":["contact","telephone","phone","call","help desk","librarian","human","next step","where do i ask","kahan","संपर्क","फोन","कहाँ","मदद"],
+ "explain":["Call the library on 0532-2460197 to confirm your next step or ask about missing items.","अगला कदम या अधूरे दस्तावेज़ पूछने के लिए पुस्तकालय को 0532-2460197 पर फ़ोन करें।","Agla step ya missing documents confirm karne ke liye library ko 0532-2460197 par call karein."],
+ "refs":[["contact",1,"Contact","Telephone: 0532-2460197"]]}
+ ]
+}

@@ -1,6 +1,6 @@
 {
   "name": "voicebrain-citizen",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,16 +8,15 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "lucide-react": "0.577.0",
     "@fontsource-variable/dm-sans": "6.0.0",
-    "@fontsource-variable/fraunces": "5.2.8"
+    "lucide-react": "0.577.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "typescript": "5.9.3",
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
+    "typescript": "5.9.3",
     "vite": "8.4.6"
   }
 }

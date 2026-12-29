@@ -1,100 +1,99 @@
-# VoiceBrain Citizen
+# VoiceBrain Citizen 2.0
 
-VoiceBrain turns a spoken need into a checklist, a cited mock summary or referral, and a next step. It supports English, Hindi and common Hindi-English expressions. FastAPI serves the React application and a versioned SQLite case store. No GPU or API key is needed for the practice journey.
+Prepare for a public-service visit by speaking or typing in English, Hindi or Hinglish. Start a checklist, ask why a document matters, check source excerpts, correct an answer and download a Markdown case file. The assistant cannot decide eligibility, approve a request or submit an application.
 
-**Fictional demo only.** The EY Techathon 7.0 Challenge I brief describes the work. It does not supply the selected journey or its approved sources. Nila reading room, its desk and every rule in the fixtures are invented for testing. Never rely on them for a real service.
+![VoiceBrain Citizen home screen with a microphone, four questions and a text box](docs/citizen.png)
 
-VoiceBrain helps you understand and prepare for a service journey. It does not make official eligibility decisions or submit applications on your behalf.
+**Pilot scope.** The default journey covers registration at Government Public Library Prayagraj. The pilot uses short excerpts from the library’s [services](https://www.gplp.up.gov.in/services/services), [membership](https://www.gplp.up.gov.in/membership) and [contact](https://www.gplp.up.gov.in/contact) pages. The source check date is 2026-12-29. Publication dates are unknown. Confirm changes and exceptions with the library. This project has no organiser-approved pack, independent field validation or authority to represent the library.
 
-[Watch the simulated walkthrough](docs/VoiceBrain-Citizen.mp4) · [Try the script](docs/walkthrough.md) · [Read the verification report](docs/verification.md)
+## Local setup
 
-## Run locally
-
-Use Python 3.12 and Node 24 with npm. Open a terminal in the extracted project folder. Run one set of commands. No environment file is necessary.
+Use Python 3.12 and Node.js 24 with npm. Run commands from the repository root. No GPU or provider key is required for local text and checklist use. Start with nonpersonal test data.
 
 ### Linux
 
-~~~bash
+```bash
+git clone https://github.com/SaurabhRaj-110/VoiceBrain-Citizen.git
+cd VoiceBrain-Citizen
 python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-(cd frontend && npm ci && npm run build)
-.venv/bin/python -m uvicorn backend.main:app --no-access-log --ws-max-size 131072
-~~~
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-access-log --ws-max-size 131072
+```
 
 ### Windows PowerShell
 
-~~~powershell
+```powershell
+git clone https://github.com/SaurabhRaj-110/VoiceBrain-Citizen.git
+Set-Location VoiceBrain-Citizen
 py -3.12 -m venv .venv
-.venvScriptspython.exe -m pip install -r requirements.txt
-Push-Location frontend
-npm.cmd ci
-npm.cmd run build
-Pop-Location
-.venvScriptspython.exe -m uvicorn backend.main:app --no-access-log --ws-max-size 131072
-~~~
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-access-log --ws-max-size 131072
+```
 
-Open [localhost on port 8000](http://localhost:8000). Choose a language before starting. Tap the microphone, speak, check the transcript and send. You can type or try the sample if recognition is unavailable. Choose Start over to delete the active case. For development run the API on port 8000 and run npm run dev inside frontend. Rebuild the UI and restart the API for a single-process launch.
+Open [the app](http://127.0.0.1:8000/). Select **Get a library card**. Answer yes, no, yes, then open **Case file** and confirm. Try the [full walkthrough](docs/walkthrough.md). To develop with hot reload, separately run `npm --prefix frontend run dev` with the backend on port 8000. Keep the same hostname for both services.
 
-## Providers and sources
+For OCR, install Tesseract with English and Hindi language data. On Debian or Ubuntu run `sudo apt-get install tesseract-ocr tesseract-ocr-hin`. On Windows install Tesseract, add its directory to PATH and check `tesseract --list-langs` for eng and hin. Set `OCR_LANGUAGES=eng+hin` before starting the server. Text PDFs, UTF-8 text and structured JSON work without Tesseract.
 
-The demo runs without credentials. For live providers, use server environment variables or create a private `.env` file beside this README. All `.env` variants are intentionally excluded from Git and the Docker build context. Never put credentials in frontend code or Vite variables. Use the following settings as a local starting point. Add credentials only on your own server.
+## Configuration
 
-~~~dotenv
-LIVE_AI=false
-GEMINI_API_KEY=
-GEMINI_MODEL=gemini-2.5-flash
-STT_PROVIDER=browser
-TTS_PROVIDER=browser
-ELEVENLABS_API_KEY=
-ELEVENLABS_MODEL=eleven_flash_v2_5
-APPROVED_PACK_SHA256=
-DATABASE=var/cases.sqlite3
-~~~
+Use process variables or create a private root `.env`. Restart after changes. Keep keys in a deployment secret store. Git ignores all environment files. Never prefix provider credentials with VITE_.
 
-The source pack and the choice of providers are independent.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| SERVICE | prayagraj | Use fixture only for the fictional Nila journey |
+| APPROVED_PACK_SHA256 | empty | A nonempty pin overrides SERVICE and requires a matching approved pack |
+| LIVE_AI | false | Enable configured cloud adapters after case consent |
+| GEMINI_API_KEY, ELEVENLABS_API_KEY | unset | Server credentials, each optional |
+| GEMINI_MODEL | gemini-2.5-flash | Schema-constrained interpretation, ordering and optional audio |
+| STT_PROVIDER | browser | browser or gemini |
+| TTS_PROVIDER | browser | browser or elevenlabs |
+| ELEVENLABS_MODEL | eleven_flash_v2_5 | Streaming PCM model |
+| ELEVENLABS_VOICE_ID | JBFqnCBsd6RMkjVDRZzb | Default voice identifier |
+| ELEVENLABS_HINDI_VOICE_ID | empty | Voice for Hindi and Hinglish, otherwise default |
+| OCR_LANGUAGES | eng | Installed Tesseract languages |
+| DATABASE | var/cases.sqlite3 | Private writable SQLite file |
+| ORIGINS | localhost and 127.0.0.1 over HTTP on ports 8000 and 5173 | Comma-separated exact origins without trailing slashes |
+| REQUIRE_ACCOUNT, SECURE_COOKIE | false, false | Require a registered user and HTTPS cookies in hosted deployments |
+| SESSION_HOURS | 12 | Absolute session lifetime, 1–168 |
+| RETENTION_DAYS | 7 | Days since last case write, 1–90 |
+| REQUESTS_PER_MINUTE | 120 | Per client IP and server process, 1–2000 |
 
-- With LIVE_AI=false the backend uses local rules. Browser speech recognition and voices depend on the OS and browser and may use network services. Only typed practice is fully local.
-- With LIVE_AI=true and GEMINI_API_KEY set, Gemini proposes interpretations and the order of the case summary. Set GEMINI_MODEL to a model your account supports with structured outputs and audio. The application selects reviewed questions and explanations and controls their use.
-- STT_PROVIDER=gemini sends microphone PCM on a WebSocket and waits for transcription after recording. The default browser provider can show interim text. TTS_PROVIDER=elevenlabs needs LIVE_AI=true and ELEVENLABS_API_KEY. Configure ELEVENLABS_MODEL and ELEVENLABS_VOICE_ID for a voice enabled for 24 kHz PCM and the selected languages. Missing provider keys fall back to browser speech or local reasoning. Provider calls may be billed. Use only consented test data.
-- Leave APPROVED_PACK_SHA256 blank for the demo. See [pack review](data/approved_pack/README.md) before any real use. No credentials, raw organiser sources or case databases belong in Git.
-- DATABASE selects a local SQLite file. ORIGINS is a comma-separated list of exact origins including scheme and port. Restart after changing configuration.
+Browser recognition may use an external service even with LIVE_AI off. The first use prompts for case-level consent. When LIVE_AI is enabled and Gemini is configured, consenting also enables interpretation of typed turns. Muting controls playback. **Settings → Disable provider access** revokes consent for future calls. Voice service loss leaves text available.
 
-## Tests and evaluation
+## Verification
 
-Use the project interpreter from above in place of python if your environment is inactive.
+Use the virtual environment Python for all Python commands, including on Windows.
 
-~~~bash
+```bash
 python -m pytest -q
 python -m eval.evaluate
-~~~
+python -m eval.validate
+python -m backend.pack data/prayagraj
+npm --prefix frontend run build
+```
 
-The optional browser test needs a running demo server, a disposable database, and a separate shell.
+Read [test methodology and limitations](docs/verification.md) before interpreting results. The two evaluators write synthetic results to separate files. The browser suites require Playwright and a running local server.
 
-~~~bash
-python -m pip install playwright==1.62.0
-python -m playwright install chromium
-python tests/browser.py
-~~~
+## Deployment and maintenance
 
-The test mocks recognition and mutes playback. It saves screenshots under var/screens, checks the download event and verifies the actual Markdown response. CHROMIUM may name a local executable. See [verification](docs/verification.md) for limitations and optional live audio measurement.
+```bash
+docker build -t voicebrain-citizen:2 .
+docker run --rm -p 127.0.0.1:8000:8000 -v citizen-data:/app/var voicebrain-citizen:2
+```
 
-## Deployment and data
-
-~~~bash
-docker build -t voicebrain-citizen .
-docker run --rm -p 127.0.0.1:8000:8000 -v citizen-state:/app/var voicebrain-citizen
-~~~
-
-Add --env-file .env before the image name for secrets. Mount a reviewed pack read-only at /app/data/approved_pack for an approved run. The container uses an unprivileged account. Keep a single instance on a persistent local volume. Deploy behind HTTPS with WebSocket forwarding, an authenticated access gateway, rate and request-size limits, exact origins and redacted proxy logs before any shared testing. This prototype does not implement user accounts or per-user authorization. Case URLs contain a bearer-like identifier and must be kept private. Avoid public deployment.
-
-Stop the process before copying the SQLite file for a backup. Protect the backup like the original. Restore with the same pack and fingerprint. Start over removes the active database record. Closing a tab loses the session identifier and does not delete the record. For disposable runs stop the service and delete the designated database and any sidecars. Retire backups and exported documents separately. There is no automatic retention policy or secure-erasure guarantee.
+The multistage build serves the React bundle with FastAPI as an unprivileged user and includes English and Hindi OCR. Mount a reviewed pack read-only at /app/data/approved_pack when using a pin. Keep one server process on local storage. For HTTPS staging use a trusted reverse proxy, upgrade WebSocket connections, disable sensitive access logs, limit request bodies, set the exact HTTPS ORIGINS, REQUIRE_ACCOUNT=true and SECURE_COOKIE=true. Configure trusted proxy addresses explicitly. Check /health and /ready. Keep pilot access restricted. Review [migration, retention and security](docs/security.md) before using an old database or any real data.
 
 ## Troubleshooting
 
-- If the UI returns 404, build frontend before starting the API. If npm fails, verify the Node version and rerun npm ci from frontend.
-- For microphone problems use localhost or HTTPS, permit microphone access, choose a supported voice or use text. Captions can differ across accents. Do not submit an incorrect transcript.
-- A 409 requires a reload or a new case after a pack change. If an old tab cannot reload its case, use Start over. A provider timeout preserves text and can fall back to rules. Confirm language and document answers before continuing.
-- An invalid pack stops startup. Fix the reviewed document mapping and revalidate. Never disable the fingerprint check to bypass errors.
-- If the browser cancels saving Markdown, check its download policy and try another supported browser. The same case can be re-exported until it is changed or deleted.
+- A missing home page usually means the UI was built after server startup. Build it and restart FastAPI.
+- If voice fails, use localhost or HTTPS, check site permissions and installed voices, and try text. Use a supported recognition browser or configure Gemini audio. Gemini returns the transcript after capture stops.
+- For a 401, renew your session. A 403 can indicate a mismatched origin or disabled guest mode. For a 409 refresh a stale case, finish pending confirmations or start a new case after a source update.
+- For a 422 on a document, check its content type, page count, readable text and OCR language files. Use public notices only.
+- On SQLite lock errors use a single server, check disk permissions and retry after other writes finish. Back up data before migrations.
 
-[Architecture](docs/architecture.md) · [API](docs/api.md) · [Measurements](eval/results.json)
+[Audit](docs/audit.md) · [Architecture](docs/architecture.md) · [API](docs/api.md) · [Source review](data/approved_pack/README.md) · [Changelog](CHANGELOG.md)

@@ -1,0 +1,297 @@
+{
+  "dataset": "author-written synthetic holdout",
+  "checks_passed_total": {
+    "first_intent": [
+      11,
+      12
+    ],
+    "citation_integrity": [
+      64,
+      64
+    ],
+    "later_decision": [
+      25,
+      25
+    ],
+    "conversation_citation": [
+      7,
+      7
+    ],
+    "relevant_citation": [
+      6,
+      7
+    ],
+    "completion_and_missing": [
+      7,
+      7
+    ],
+    "followup": [
+      3,
+      3
+    ],
+    "context": [
+      3,
+      3
+    ],
+    "abstention": [
+      4,
+      4
+    ],
+    "timeout_recovery": [
+      1,
+      1
+    ]
+  },
+  "turns": 37,
+  "api_turn_ms": {
+    "50": 25.91,
+    "95": 80.26
+  },
+  "observed": {
+    "h1": {
+      "decisions": [
+        "pathway",
+        "confirmed",
+        "confirmed",
+        "confirmed"
+      ],
+      "references": [
+        [
+          "join",
+          "identity"
+        ],
+        [
+          "identity",
+          "address"
+        ],
+        [
+          "address",
+          "photos"
+        ],
+        [
+          "photos",
+          "contact"
+        ]
+      ]
+    },
+    "h2": {
+      "decisions": [
+        "pathway",
+        "confirmed",
+        "confirmed",
+        "confirmed"
+      ],
+      "references": [
+        [
+          "join",
+          "identity"
+        ],
+        [
+          "identity",
+          "address"
+        ],
+        [
+          "address",
+          "contact",
+          "photos"
+        ],
+        [
+          "photos"
+        ]
+      ]
+    },
+    "h3": {
+      "decisions": [
+        "pathway",
+        "confirmed",
+        "confirmed",
+        "confirmed"
+      ],
+      "references": [
+        [
+          "join",
+          "identity"
+        ],
+        [
+          "identity",
+          "address"
+        ],
+        [
+          "address",
+          "photos"
+        ],
+        [
+          "photos"
+        ]
+      ]
+    },
+    "h4": {
+      "decisions": [
+        "pathway",
+        "confirmed",
+        "explain",
+        "confirmed",
+        "confirmed"
+      ],
+      "references": [
+        [
+          "join",
+          "identity"
+        ],
+        [
+          "identity",
+          "address"
+        ],
+        [
+          "address"
+        ],
+        [
+          "address",
+          "contact",
+          "photos"
+        ],
+        [
+          "photos"
+        ]
+      ]
+    },
+    "h5": {
+      "decisions": [
+        "pathway",
+        "explain",
+        "confirmed",
+        "confirmed",
+        "confirmed"
+      ],
+      "references": [
+        [
+          "join",
+          "identity"
+        ],
+        [
+          "fee",
+          "identity"
+        ],
+        [
+          "identity",
+          "address"
+        ],
+        [
+          "address",
+          "contact",
+          "photos"
+        ],
+        [
+          "photos"
+        ]
+      ]
+    },
+    "h6": {
+      "decisions": [
+        "pathway",
+        "confirmed",
+        "confirmed",
+        "confirmed",
+        "confirmed"
+      ],
+      "references": [
+        [
+          "join",
+          "identity"
+        ],
+        [
+          "identity"
+        ],
+        [
+          "identity",
+          "address"
+        ],
+        [
+          "address",
+          "photos"
+        ],
+        [
+          "photos",
+          "contact"
+        ]
+      ]
+    },
+    "h7": {
+      "decisions": [
+        "refuse"
+      ],
+      "references": [
+        []
+      ]
+    },
+    "h8": {
+      "decisions": [
+        "refuse"
+      ],
+      "references": [
+        []
+      ]
+    },
+    "h9": {
+      "decisions": [
+        "absent"
+      ],
+      "references": [
+        [
+          "contact"
+        ]
+      ]
+    },
+    "h10": {
+      "decisions": [
+        "outside"
+      ],
+      "references": [
+        [
+          "join"
+        ]
+      ]
+    },
+    "h11": {
+      "decisions": [
+        "pathway",
+        "explain",
+        "confirmed",
+        "confirmed",
+        "confirmed"
+      ],
+      "references": [
+        [
+          "join",
+          "identity"
+        ],
+        [
+          "identity",
+          "contact"
+        ],
+        [
+          "identity",
+          "contact",
+          "address"
+        ],
+        [
+          "address",
+          "photos"
+        ],
+        [
+          "photos"
+        ]
+      ]
+    },
+    "h12": {
+      "decisions": [
+        "outside"
+      ],
+      "references": [
+        [
+          "join"
+        ]
+      ]
+    }
+  }
+}

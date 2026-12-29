@@ -1,20 +1,39 @@
 # HTTP and WebSocket contract
 
-FastAPI exposes interactive schemas at /docs. Use JSON. Each case response includes id, revision, language, intent, current field, stage, question, values, pending proposals, unknown keys, history, rows, evidence by rule key, pack fingerprint, final flag and next action. Only share an id with the case owner.
+Use the same origin and keep cookies. Send application/json on POST except raw document uploads. API errors use an error object with status and message. Validation errors omit input. The interactive FastAPI schema is available at /docs.
 
-| Method | Path | Input or output |
+| Method | Route | Input and result |
 | --- | --- | --- |
-| GET | /api/config | Source mode, provider modes, examples, notice |
-| POST | /api/cases | {"language":"en"} or {"language":"hi"} |
-| GET | /api/cases/{id} | Current case with inline evidence |
-| POST | /api/cases/{id}/turn | {"revision":0,"text":"I need a library pass","confidence":0.94} |
-| POST | /api/cases/{id}/change | {"revision":1,"field":"borrow","value":"yes"} |
-| POST | /api/cases/{id}/review | Current revision in JSON, e.g. {"revision":3} |
-| GET | /api/cases/{id}/export | Markdown attachment for the reviewed revision |
-| DELETE | /api/cases/{id} | 204 |
+| GET | /health, /ready | Liveness and database read with loaded service identifier and kind |
+| GET | /api/config | Public service metadata, notice, languages through examples, provider choices and policy |
+| GET | /api/session | username and guest flags, even when signed out |
+| POST | /api/auth/guest | Empty object. Creates a guest session if permitted |
+| POST | /api/auth/register, /api/auth/login | username with 3–40 ASCII letters, digits, hyphens or underscores and password of 15–128 characters. Sets vb_session |
+| DELETE | /api/session | Revokes current token and clears cookie, 204 |
+| GET | /api/cases | Latest 30 visible cases for this owner and pack |
+| POST | /api/cases | Optional language en, hi or hi-en and consent boolean, defaults en and false. Returns 201 with case |
+| GET, DELETE | /api/cases/{id} | Read case or permanently remove this owner's case, 204 on deletion |
+| POST | /api/cases/{id}/turn | revision, text of 1–500 characters and optional confidence from 0 to 1 |
+| POST | /api/cases/{id}/change | revision, field and value yes, no or unsure |
+| POST | /api/cases/{id}/preferences | revision, language and consent |
+| POST | /api/cases/{id}/review | revision. Finalize a fully answered case |
+| GET | /api/cases/{id}/export | Download text/markdown after review |
+| POST | /api/document | Raw PDF, PNG, JPEG, UTF-8 text or JSON document. Returns unverified pages, OCR flags, previews, topics and SHA-256 |
 
-Text is limited to 500 characters, case history to 150 events. Confidence is optional in [0,1]. Below 0.65 requests repetition. Change accepts yes, no or unsure. A new revision is required on each update. 404 means unknown case, 409 indicates a changed case, pack or incomplete review, 422 indicates invalid input or inactive field. Requests from disallowed browser origins cannot mutate data.
+Case mutations return a new snapshot including revision, stage, current question key, values, pending, history, rows, unknown, final and sources keyed by rule. Use the returned revision on the next write. Expect 401 on expiry, 404 on hidden or unknown cases, 409 on stale versions or incomplete review, 413 on oversize input, 415 on unsupported types, 422 on invalid fields, 429 on throttling and 503 on storage errors.
 
-## WebSocket /api/speech
+Structured document example
 
-Use one connection per utterance. Start with JSON containing case (UUID string) and revision (integer). Add rate (8000 to 96000) for Gemini recognition. Send mono little-endian PCM16 binary frames, then a zero-length frame within 30 seconds of audio. Receive one JSON result with text and unclear. Without rate, ElevenLabs speaks the latest stored answer and returns binary PCM16 frames at 24000 Hz until normal close. Arbitrary synthesis text is rejected. Closing cancels playback. Policy, oversize and provider errors can close with 1008, 1009 or 1011. A speech connection times out after 50 seconds. No speech endpoint is needed for browser voices.
+```json
+{"title":"Reading room notice","sections":[{"heading":"Collection","text":"Sample notice for testing the reader."}]}
+```
+
+## /api/speech
+
+Open one WebSocket per action with the session cookie and an allowed Origin. Send a JSON text frame within five seconds containing case (UUID), revision and optionally rate. Messages are bounded to 512 header characters, a 50 second operation and a recommended 128 KiB server frame ceiling.
+
+- With rate from 8000 to 48000, send mono signed PCM16 little-endian binary frames of at most 65536 bytes and at most 30 seconds total. End with an empty binary frame. Gemini returns one JSON object containing text and unclear.
+- Without rate the gateway reads the most recent stored assistant reply. ElevenLabs returns binary mono PCM16 at 24000 Hz. Close to interrupt. Arbitrary client text cannot be synthesized.
+- Invalid session, revision, consent or action closes with 1008. Bad audio uses 1003, oversize uses 1009 and provider failures use 1011. An origin or connection-limit refusal can occur before upgrade.
+
+Browser-native speech uses no application socket. The editable transcript enters the ordinary turn endpoint only when sent.

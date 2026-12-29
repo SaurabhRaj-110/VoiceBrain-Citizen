@@ -1,17 +1,12 @@
-# One-minute fictional walkthrough
+# Pilot walkthrough
 
-[Watch the recording](VoiceBrain-Citizen.mp4). This is a narrated sequence of frames from the real browser test with simulated microphone transcription. Narration is synthetic and added separately. The service, documents and desk are fictional. The times below are presentation timings.
+1. Start the default server and open the app at http://127.0.0.1:8000. Verify **Prayagraj library membership** and **Public source pilot**. Use a nickname to create an account before starting if you want to resume later. Signing in clears guest cases.
+2. Select **Registration fee**. Open the evidence button and compare the excerpt, URL, authority, version, section and hash with the saved source. Publication date is unknown.
+3. Select **Start checklist**. Answer yes to the ID question. Ask “Why?” and check that the response discusses address proof. Answer no, then yes to photos. The case file should mark address proof missing.
+4. Open **Case file**. Check the answers and select **Confirm & create case file**. Use **Download case file**. A missing document produces contact guidance. No application leaves the system.
+5. Return to chat. Type “Actually I have address proof”. Confirm the correction. Review again. The previous export stays on your device and does not update itself.
+6. Switch to Hindi or Hinglish. Ask “पंजीकरण शुल्क कितना है?” or “Fee kitni hai?” Try a request for a decision or submission. Confirm the assistant declines.
+7. For voice, tap the mic, review consent, and grant microphone access if desired. Speak, stop, edit the draft, then send. Interrupt playback by tapping the microphone or stop button. Use **Settings** to revoke consent.
+8. Use the attachment button with a nonpersonal public notice. Check its unverified preview. The checklist remains unchanged. Delete the case through Settings when done.
 
-| Time | Action | Expected response |
-| --- | --- | --- |
-| 00–12 s | Choose English. Tap the microphone and say “Mujhe reading room pass chahiye”. | A transcript appears for review in a browser with recognition. |
-| 12–24 s | Check and send the transcript. | The Nila pathway opens and asks whether you take books home. |
-| 24–30 s | Open the handbook reference, then close it. | The exact quotes, page, heading and version appear. |
-| 30–36 s | Answer Yes, then type “I might have a reader card”. | The card is still unconfirmed. |
-| 36–42 s | Answer No. | The card is missing. Its replacement action is cited. |
-| 42–48 s | Confirm the loan slip with Yes. Ask “Can you submit my application?” | The assistant refuses. The checklist remains available. |
-| 48–60 s | Review answers, confirm and create the file, then download it. | A mock referral lists the missing card and the practice-desk step. |
-
-To show a correction, change Take books home to No after export. The obsolete loan slip disappears and the old final state is withdrawn. Regenerate after checking the remaining answers. Ask “What time does the desk open?” to compare conflicting references. Ask about fees to see the absence of evidence.
-
-For a Hindi run, start over and choose हिन्दी before starting. Say “मुझे रीडिंग रूम पास चाहिए”. Try “हाँ”, “नहीं”, “हाँ”. Check the Hindi questions, missing card and referral. Browser recognition is device dependent. Typing the same words exercises only the conversation logic.
+For the old development scenario restart with SERVICE=fixture and an empty APPROVED_PACK_SHA256. The archived [1.x demo video](VoiceBrain-Citizen.mp4) shows the earlier interface and invented Nila rules. Never use that recording as official advice or current product evidence.

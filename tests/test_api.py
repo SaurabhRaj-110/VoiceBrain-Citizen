@@ -17,11 +17,14 @@ def settings(tmp_path):
         database=tmp_path / "cases.db",
         approved_pack_sha256="",
         live_ai=False,
+        service="fixture",
     )
 
 
 def test_api(settings):
     with TestClient(create_app(settings)) as t:
+        t.post("/api/auth/guest", json={})
+        cookies = t.cookies
         root = "/api/cases/" + t.post("/api/cases", json={}).json()["id"]
         assert t.get(root + "/export").status_code == 409
         assert (
@@ -43,6 +46,7 @@ def test_api(settings):
         assert t.post(root + "/review", json={"revision": 0}).status_code == 409
         assert t.post(root + "/review", json={"revision": 3}).json()["final"]
     with TestClient(create_app(settings)) as t:
+        t.cookies.update(cookies)
         assert t.get(root).json()["stage"] == "next"
         assert "Mock preparation summary" in t.get(root + "/export").text
         assert t.delete(root).status_code == 204
@@ -51,6 +55,7 @@ def test_api(settings):
 
 def test_websocket(settings):
     with TestClient(create_app(settings)) as t:
+        t.post("/api/auth/guest", json={})
         assert t.get("/api/config").json()["demo"]
         with (
             pytest.raises(WebSocketDisconnect),
@@ -59,7 +64,9 @@ def test_websocket(settings):
             ),
         ):
             pass
-        with t.websocket_connect("/api/speech") as ws:
+        with t.websocket_connect(
+            "/api/speech", headers={"origin": "http://localhost:8000"}
+        ) as ws:
             ws.send_json({"text": "arbitrary"})
             assert ws.receive()["code"] == 1008
 
@@ -103,9 +110,12 @@ def test_speech_and_gemini(settings):
         models=SimpleNamespace(generate_content=call), aclose=AsyncMock()
     )
     with TestClient(app) as t:
-        id = t.post("/api/cases", json={}).json()["id"]
+        t.post("/api/auth/guest", json={})
+        id = t.post("/api/cases", json={"consent": True}).json()["id"]
         root = "/api/cases/" + id
-        with t.websocket_connect("/api/speech") as ws:
+        with t.websocket_connect(
+            "/api/speech", headers={"origin": "http://localhost:8000"}
+        ) as ws:
             ws.send_json({"case": id, "revision": 0, "rate": 16000})
             ws.send_bytes(b"\x12\x00")
             ws.send_bytes(b"")
@@ -114,7 +124,9 @@ def test_speech_and_gemini(settings):
             root + "/turn", json={"text": transcript["text"], "revision": 0}
         ).json()
         assert data["history"][-1]["engine"] == "gemini"
-        with t.websocket_connect("/api/speech") as ws:
+        with t.websocket_connect(
+            "/api/speech", headers={"origin": "http://localhost:8000"}
+        ) as ws:
             ws.send_json({"case": id, "revision": 1})
             assert ws.receive_bytes() + ws.receive_bytes() == b"\x01\x00"
             assert ws.receive()["code"] == 1000
@@ -143,6 +155,7 @@ def test_keys_stay_server_side(settings, tmp_path, monkeypatch):
         _env_file=local,
         database=settings.database,
         live_ai=False,
+        service="fixture",
         approved_pack_sha256="",
     )
     assert config.gemini_api_key.get_secret_value() == marker
@@ -153,5 +166,6 @@ def test_keys_stay_server_side(settings, tmp_path, monkeypatch):
     assert marker not in config.model_dump_json()
     assert marker not in str(config.gemini_api_key)
     with TestClient(create_app(config)) as client:
+        client.post("/api/auth/guest", json={})
         assert marker not in client.get("/api/config").text
         assert marker not in client.post("/api/cases", json={}).text

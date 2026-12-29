@@ -4,6 +4,7 @@ type Recognition = {
   interimResults: boolean;
   start(): void;
   abort(): void;
+  stop?(): void;
   onend: () => void;
   onerror: () => void;
   onresult: (e: {
@@ -26,9 +27,11 @@ export class Speech {
     private state: (s: string) => void,
     private warn: (s: string) => void,
     private draft: (s: string) => void,
+    private highlight: (word: number) => void,
   ) {}
   stop() {
     this.token++;
+    this.highlight(-1);
     this.cleanup.splice(0).forEach((f) => f());
     this.state("idle");
   }
@@ -42,7 +45,6 @@ export class Speech {
   async listen(config: Config, c: Case) {
     this.stop();
     const n = this.token;
-    this.draft("");
     this.state("listening");
     try {
       if (config.stt === "browser") {
@@ -54,7 +56,9 @@ export class Speech {
         if (!R) throw Error();
         const rec = new R();
         this.cleanup.push(() => rec.abort());
-        rec.lang = c.language + "-IN";
+        rec.lang = c.language === "en" ? "en-IN" : "hi-IN";
+        this.endInput = () => (rec.stop ? rec.stop() : this.stop());
+        this.cleanup.push(() => (this.endInput = null));
         rec.interimResults = true;
         let final = false;
         rec.onresult = (e) => {
@@ -89,6 +93,13 @@ export class Speech {
       this.cleanup.push(release);
       const context = new AudioContext({ sampleRate: 16000 });
       this.cleanup.push(() => void context.close());
+      stream.getAudioTracks().forEach((t) => (t.onended = () => this.fail(n)));
+      await context.audioWorklet.addModule(
+        new URL("./pcm.js", import.meta.url),
+      );
+      if (n !== this.token) return;
+      await context.resume();
+      if (n !== this.token) return;
       const ws = socket();
       this.cleanup.push(() => ws.close());
       let received = false;
@@ -114,23 +125,28 @@ export class Speech {
           }),
         );
         const source = context.createMediaStreamSource(stream);
-        const proc = context.createScriptProcessor(2048, 1, 1);
+        const proc = new AudioWorkletNode(context, "voicebrain-pcm");
         source.connect(proc);
         proc.connect(context.destination);
-        proc.onaudioprocess = (e) => {
-          if (ws.readyState === 1 && n === this.token)
-            ws.send(
-              Int16Array.from(e.inputBuffer.getChannelData(0), (v) =>
-                Math.round(Math.max(-1, Math.min(1, v)) * 32767),
-              ),
-            );
+        this.cleanup.push(() => {
+          source.disconnect();
+          proc.disconnect();
+          proc.port.close();
+        });
+        proc.port.onmessage = (e) => {
+          if (n !== this.token || ws.readyState !== 1) return;
+          if (ws.bufferedAmount > 262144) {
+            this.fail(n);
+            return;
+          }
+          ws.send(e.data ?? new ArrayBuffer(0));
         };
         const timer = setTimeout(() => this.finish(), 29000);
         this.endInput = () => {
           source.disconnect();
-          proc.disconnect();
+          clearTimeout(timer);
+          proc.port.postMessage("flush");
           release();
-          if (ws.readyState === 1) ws.send(new ArrayBuffer(0));
           this.state("thinking");
         };
         this.cleanup.push(() => {
@@ -153,10 +169,19 @@ export class Speech {
     this.stop();
     const n = this.token;
     this.state("speaking");
+    this.highlight(0);
     try {
       if (config.tts === "browser") {
         const utterance = new SpeechSynthesisUtterance(c.history.at(-1)!.reply);
-        utterance.lang = c.language + "-IN";
+        utterance.lang = c.language === "en" ? "en-IN" : "hi-IN";
+        const voices = speechSynthesis
+          .getVoices()
+          .filter((v) => v.lang.toLowerCase() === utterance.lang.toLowerCase());
+        utterance.voice =
+          voices.find((v) => v.localService) ?? voices[0] ?? null;
+        utterance.onboundary = (e) => {
+          if (n === this.token) this.highlight(e.charIndex);
+        };
         utterance.onend = () => {
           if (n === this.token) this.stop();
         };
@@ -203,12 +228,13 @@ export class Speech {
       ws.onclose = (e) => {
         if (n !== this.token) return;
         if (e.code !== 1000 || !next || tail !== undefined) return this.fail(n);
-        setTimeout(
+        const timer = setTimeout(
           () => {
             if (n === this.token) this.stop();
           },
           Math.max(0, next - ctx.currentTime) * 1000,
         );
+        this.cleanup.push(() => clearTimeout(timer));
       };
     } catch {
       this.fail(n);

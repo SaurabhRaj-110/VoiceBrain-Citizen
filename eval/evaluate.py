@@ -34,6 +34,7 @@ def baseline(request):
 
 
 def evaluate(t):
+    t.post("/api/auth/guest", json={})
     pack = Pack()
     outcomes = []
     for ex in CASES:
@@ -180,6 +181,10 @@ if __name__ == "__main__":
                 _env_file=None,
                 database=Path(tmp) / "test.db",
                 live_ai=False,
+                service="fixture",
+                secure_cookie=False,
+                require_account=False,
+                requests_per_minute=500,
                 approved_pack_sha256="",
             )
             with TestClient(create_app(settings)) as t:

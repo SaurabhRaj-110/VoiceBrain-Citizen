@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
-Language = Literal["en", "hi"]
+Language = Literal["en", "hi", "hi-en"]
 Value = Literal["yes", "no", "unsure"]
 Stage = Literal[
     "intake",
@@ -22,6 +22,7 @@ class Model(BaseModel):
 
 
 class Start(Model):
+    consent: bool = False
     language: Language = "en"
 
 
@@ -74,6 +75,7 @@ class Plan(Model):
     findings: list[Finding]
     topic: str
     style: Literal["plain", "explain"]
+    confidence: float = Field(default=0.8, ge=0, le=1)
 
 
 class Transcript(Model):
@@ -83,3 +85,14 @@ class Transcript(Model):
 
 class Outline(Model):
     ordered_keys: list[str]
+
+
+class Preferences(Revision):
+    language: Language
+    consent: bool
+
+
+class Login(Model):
+    model_config = ConfigDict(str_strip_whitespace=False)
+    username: str = Field(pattern=r"^[a-zA-Z0-9_-]{3,40}$")
+    password: str = Field(min_length=15, max_length=128, repr=False)

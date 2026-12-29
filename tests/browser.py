@@ -45,15 +45,16 @@ def run():
             page.get_by_label("Your message").fill(text)
             click("Send")
 
-        click("Toggle speech")
         snap(0)
-        click("Tap to speak")
+        page.locator(".hero .mic").click()
+        click("Allow for this case")
         expect(page.get_by_label("Your message")).to_have_value("Mujhe reading room")
         snap(1)
         expect(page.get_by_label("Your message")).to_have_value(
             "Mujhe reading room pass chahiye"
         )
         snap(2)
+        click("Toggle speech")
         click("Send")
         expect(page.locator(".thread")).to_contain_text("take books home")
         snap(3)
@@ -74,6 +75,7 @@ def run():
         send("Can you submit my application?")
         expect(page.locator(".thread")).to_contain_text("cannot decide")
         snap(7)
+        click("Case file")
         page.locator(".review").scroll_into_view_if_needed()
         snap(8)
         click("Confirm & create case file")
@@ -96,13 +98,15 @@ def run():
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.body.scrollWidth") <= 390
         page.on("dialog", lambda d: d.accept())
-        click("Start over")
+        click("Settings")
+        click("Delete case")
         expect(page.locator(".hero")).to_be_visible()
         page.get_by_label("Language").select_option("hi")
         page.locator(".example").click()
         expect(page.locator(".thread")).to_contain_text("किताबें")
         assert not errors, errors
-        click("Start over")
+        click("सेटिंग")
+        click("फ़ाइल हटाएँ")
         browser.close()
         print("Browser journey passed")
 

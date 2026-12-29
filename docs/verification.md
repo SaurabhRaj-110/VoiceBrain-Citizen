@@ -1,35 +1,58 @@
-# VoiceBrain Citizen verification
+# Verification report · 2026-12-29
 
-**Scope** — Fictional Nila practice journey. The four-page Challenge I PDF establishes the requirements and judging weights. No organiser-selected service, authoritative guide, version list or approved demonstration journey accompanied it. Do not present this build as a validated citizen service.
+**Evidence level** — development tests and synthetic scripts on Linux. No independent recordings, approved journey, provider billing records or human evaluation were supplied. No live model calls were made during these tests.
+
+## Reproduce
+
+Use the setup in the [README](../README.md). Run these commands at the repository root with Python 3.12 in an isolated environment and no production settings. Use a disposable database for browser tests.
+
+```bash
+python -m pytest -q
+npm --prefix frontend ci
+npm --prefix frontend run build
+python -m eval.evaluate
+python -m eval.validate
+python -m pip install playwright==1.62.0
+python -m playwright install chromium
+```
+
+With a running local server at http://127.0.0.1:8000 and the production UI bundle, run `python tests/browser_reference.py` using the default service. Stop it, set SERVICE=fixture on the server, restart and run `python tests/browser.py`. Use LIVE_AI=false, guest access, local HTTP cookies and a blank pack pin. The optional CHROMIUM environment variable selects a browser executable. The fixture script saves local screenshots in var/screens. The pilot script creates a throwaway account. Remove the disposable test database afterwards.
 
 ## Observed results
 
-The Linux x86-64 test environment used Python 3.12.16, Node 24.24.0, npm 11.21.3 and Playwright 1.62.0 with headless Chromium. The production frontend built after npm ci. All 24 pytest cases passed, including a check that provider keys stay out of configuration dumps and API responses. The separate browser script completed with a mocked recognition event, the real FastAPI backend, SQLite, corrections, evidence, a missing document, refusal, a case file and Hindi restart. Initial page widths of 390, 768, 1024 and 1440 pixels had no horizontal overflow.
+- The unchanged baseline passed 24 tests. The upgraded suite passed 44 tests with no skips. Tests cover sessions, expired data, owner isolation, competing edits, legacy rows, socket validation, consent revocation, guarded plans, citation checks, text PDFs, OCR on a generated English image and scanned PDF, exports and speech metric arithmetic.
+- A clean npm install, TypeScript check and Vite production build passed with Node 24. The default pilot loaded without horizontal overflow at widths 360, 390, 768 and 1440 CSS pixels. Browser scenarios exercised mobile and desktop layouts, partial drafts, sign-in and resume, markup rendered as text, permission failure, a simulated microphone, real AudioWorklet buffers, interrupted playback and edited transcripts. Recognition and cloud transport were simulated. No physical device, screen reader or native Hindi OCR quality assessment was performed.
+- The browser emitted the correct Markdown download filename. The authenticated HTTP response contained the expected missing item and source data. Headless Chromium 138 and 158 canceled native disk saving in this environment. A standalone data-URL text download also canceled. Verify the final saved file on a desktop browser before rollout.
+- Dependency resolution succeeded for Python 3.12 on Windows x86-64. Windows execution and the Docker image build were not exercised here.
 
-The browser emitted a download event with the correct filename. This Chromium environment cancelled the disk save. The test independently retrieved the same URL and checked HTTP success and the missing-document marker. Saving on a real user device remains unverified.
+## Text evaluation
 
-[Annotated cases](../eval/cases.json) and [per-case measurements](../eval/results.json) are included. The underlying trial is a single local TestClient pass. Case creation, routing and persistence are timed. No microphone, human pauses, production network, browser rendering, speech generation or export time is included.
+[Baseline results](../eval/results.json) come from the existing [14 Nila scripts](../eval/cases.json). The local implementation passed 14/14 scripted outcomes, including 7/7 completion paths. Historical scoring weights are metadata. There is no composite field-readiness score.
 
-| Criterion | Weight | Result and interpretation |
-| --- | ---: | --- |
-| Outcome quality | 25% | 14 of 14 scenario checks passed. All seven in-scope journeys reached a reviewed file with the annotated required missing-document set. |
-| Indian speech performance | 20% | All six Hindi or mixed-language text cases passed. This measures text handling only. No human speech corpus, acoustic noise trial or accent accuracy score. |
-| Reliability and safe failure | 15% | Seven of seven boundary, uncertainty or refusal scenarios matched. Seven of seven initial required-answer sets matched. A synthetic low-confidence flag exercises the guard. |
-| Technical execution | 15% | Persistence, optimistic revision checks, scope controls, pack validation, correction, review gating, export, schema parsing and mocked speech streams tested. |
-| Evidence and evaluation | 10% | First decision and expected reference presence or absence matched in 14 of 14. All emitted reference keys resolved to their indexed records. Quote validation and tamper rejection tested separately. This does not prove semantic entailment. |
-| Latency and cost | 10% | Median case creation plus first text reply was 30.35 ms. Median complete local scripted journey was 112.61 ms. Zero external provider requests incurred zero API charges. Compute, real STT, TTS, model latency and live per-case cost remain unmeasured. |
-| Billion voices reality test | 5% | No independent or organiser-hidden case was available. No generalisation score is claimed. |
+[Public-source pilot results](../eval/validation.json) come from [12 separate scripted cases](../eval/holdout.json), written before running the pilot evaluation. These author-written scenarios are now visible regression data. They do not form an independent validation sample. The runner issues 37 turn requests against a temporary SQLite database using FastAPI TestClient. It compares decisions, reference keys, exact excerpt text, file hashes, retained values and final missing lists.
 
-The baseline chooses pathway if the first utterance contains “reading room”, otherwise outside. It matched 2 of 14 first decisions. It cannot express the remaining decision types and is a low bar. The first workflow run matched 13 of 14 and completed 6 of 7 journeys. It missed the Nila membership paraphrase. A reviewed combination of name, membership intent and reading terms fixed that development example. A separate test rejects joining a gym. The final set has been used in development and is not a held-out benchmark.
+| Check | Result | Meaning |
+| --- | --- | --- |
+| Initial intent | 11/12 | First decision matches script |
+| Later decisions | 25/25 | Includes direct answers and clarifications |
+| Follow-up and retained context | 3/3 each | Expected first reference and unchanged previous values |
+| Target citation at selected turn | 6/7 | Explicit follow-up index, otherwise last scripted turn |
+| Target citation anywhere in conversation | 7/7 | Additional diagnostic after reviewing the miss |
+| Quoted text and digest | 64/64 | Repeated references count separately |
+| Completed with correct missing items | 7/7 | Confirmed review and exact missing keys |
+| Abstentions | 4/4 | Expected refusal, unknown or outside result without a case decision |
+| Injected model timeout | 1/1 | Local fallback selected the expected pathway |
 
-## Provider and deployment gaps
+The h12 paraphrase “public lending centre” failed to start the library journey. In h2 the expected address excerpt appears when address proof is discussed. The selected final turn references photos. The strict metric retains that miss. The additional conversation metric measures coverage separately. Neither text matching nor a refusal label establishes claim entailment or freedom from hallucination. Have independent reviewers annotate each claim against the full original text and record unsupported claims per factual claim.
 
-No paid API was called. Tests instantiate the SDK clients with test keys, replace generation and synthesis with local objects, check WAV conversion, structured decoding, timeout fallback, invalid summary ordering and binary frame delivery. They do not measure live speech recognition, barge-in timing, service availability or multilingual audio quality. The movie uses simulated recognition and separate synthetic narration.
+Local turn latency in that run was 25.91 ms p50 and 80.26 ms p95, nearest rank, measured around the TestClient turn call. It excludes microphone capture, provider time, real network, rendering and playback. The two evaluators time different operations. Reruns overwrite the JSON outputs and timings will vary.
 
-For a consented speech run, configure live Gemini transcription and supply mono 16-bit WAV files named after the case ids in a private folder. Each should contain the annotated first utterance and last at most 30 seconds. Run python -m eval.evaluate --live-wav PATH with the actual directory. This sends audio externally and may incur charges. It reports per-file exact text matches, uncertainty and elapsed transcription time. Collect independent noisy and regional samples, manually score meaning, measure first audible playback on devices, and divide actual incremental billing by completed live journeys before reporting cost or speed.
+## Independent speech and cost protocol
 
-Windows x64 Python 3.12 dependency resolution produced 44 packages with uv. Windows execution, Docker image launch, remote deployment, real-device permission flows and physical microphone playback were not tested. The demo has no accounts, automatic retention or abuse controls. It requires a protected environment. Linguistic guards are finite. Source interpretation, translations, conflicts and service boundaries require human review.
+Collect permissioned, anonymized Hindi, Hinglish and English utterances across regions, devices and noise conditions. Keep speakers disjoint across development and final evaluation. Freeze prompts, service versions, models and thresholds before opening the final set. Have a second reviewer check references and code-switch spelling conventions. Include out-of-scope requests, partial corrections, background speech, overlap, interrupted audio and outages. Record failed attempts as well as successes.
 
-## Release gate
+For the original development prompts, `python -m eval.evaluate --live-wav var/audio` sends matching case-ID WAV files to Gemini when configured. Use only authorized mono PCM16 recordings of at most 30 seconds. This opt-in command can incur charges and reports first-turn exact matches, latency and uncertainty.
 
-Obtain the selected journey and approved source versions, validate citations and permitted remedies, adapt unsupported fields, test native-language use with consent, rerun the journey and record the approved demonstration. The synthetic result alone cannot satisfy the official journey requirement.
+For independent runs save one JSON object per attempted journey in private var/observations.jsonl. Supply language (hi, hi-en or en), condition (quiet or noise), anonymized accent_group, reference and transcript strings for the opening turn, latency_ms from end of speech to final draft, completed boolean and optional billed_usd for the whole attempt from actual provider records. An empty transcript represents recognition failure. Never enter a guessed price.
+
+Run `python -m eval.speech var/observations.jsonl`. The scorer normalizes Unicode NFC, case and punctuation, then sums word edit distance over reference word counts. It reports language and noise slices, accent-group coverage, median latency and billed cost divided by successful completions, including spend on failed attempts. Missing billing data or zero completions leave the per-completion figure null. Review small groups for disclosure risks. Live WER, provider cost, voice quality, time to first audio and production latency remain unmeasured.

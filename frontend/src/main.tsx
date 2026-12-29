@@ -1,575 +1,631 @@
-import { useEffect, useRef, useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   AudioLines,
-  Mic,
-  Square,
-  ArrowUp,
-  Languages,
+  Plus,
+  MessageSquare,
+  Files,
+  ChevronDown,
+  Globe2,
+  UserRound,
   Volume2,
   VolumeX,
-  RotateCcw,
-  RefreshCw,
-  Check,
-  ShieldCheck,
-  ArrowUpRight,
+  Trash2,
+  History,
+  Settings2,
   BookOpen,
-  Download,
-  X,
-  ChevronDown,
-  Footprints,
-  FileText,
-  Info,
-  MessageCircle,
-  Headphones,
+  Menu,
+  ShieldCheck,
 } from "lucide-react";
 import "@fontsource-variable/dm-sans";
-import "@fontsource-variable/fraunces";
 import "./styles.css";
-import { Landscape } from "./Landscape";
+import type { Config, Case, Session, Recent, Evidence, Local } from "./types";
 import { Speech } from "./speech";
-import type { Config, Case, Evidence } from "./types";
+import { api } from "./api";
+import { Welcome, Composer, Conversation } from "./Conversation";
+import { Account, Modal, Reader } from "./Panels";
+import { CaseFile, EvidenceList } from "./CaseFile";
 
-async function api(
-  path: string,
-  body?: object,
-  method = body ? "POST" : "GET",
-) {
-  const res = await fetch("/api/" + path, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok)
-    throw Error(
-      res.status === 409
-        ? "This case changed. Refresh before continuing."
-        : "Unable to continue. Check your connection and retry. / फिर प्रयास करें।",
-    );
-  return res.status === 204 ? null : res.json();
-}
+const languages = ["en", "hi", "hi-en"];
+type Panel =
+  | "account"
+  | "sources"
+  | "reader"
+  | "privacy"
+  | "history"
+  | "consent"
+  | null;
+type AudioAction = "listen" | "speak" | "enable" | "permission";
 function App() {
   const [config, setConfig] = useState<Config>(),
-    [c, setCase] = useState<Case>(),
-    [hi, setHi] = useState(false);
-  const [sound, setSound] = useState(true),
-    [draft, setDraft] = useState(""),
-    [err, warn] = useState(""),
+    [session, setSession] = useState<Session>(),
+    [cases, setCases] = useState<Recent[]>([]);
+  const [c, setCase] = useState<Case>(),
+    [lang, setLang] = useState(0),
+    [tab, setTab] = useState(false);
+  const [panel, setPanel] = useState<Panel>(null),
+    [refs, setRefs] = useState<Evidence[]>([]);
+  const [draft, setDraft] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, warn] = useState("");
+  const [sound, setSound] = useState(false),
     [state, setState] = useState("idle"),
-    [busy, setBusy] = useState(false);
-  const [sources, setSources] = useState<Evidence[]>([]);
-  const dialog = useRef<HTMLDialogElement>(null),
-    thread = useRef<HTMLDivElement>(null);
-  const [voice] = useState(() => new Speech(setState, warn, setDraft));
-  const l = (en: string, h: string) => (hi ? h : en);
-  const lang = hi ? "hi" : "en";
-  const last = c?.history.at(-1);
-  const base = "cases/" + c?.id;
-  const active = state !== "idle";
-  useEffect(() => {
-    async function load() {
-      const conf = await api("config");
-      setConfig(conf);
-      const id = sessionStorage.getItem("case");
-      if (id) {
-        const old = await api("cases/" + id);
-        setHi(old.language === "hi");
-        setCase(old);
-      }
+    [word, setWord] = useState(-1);
+  const locked = useRef(false),
+    next = useRef<AudioAction>("listen");
+  const [voice] = useState(() => new Speech(setState, warn, setDraft, setWord));
+  const l: Local = (en, hi, mix) =>
+    lang === 0 ? en : lang === 1 ? hi : (mix ?? en);
+  const active = session?.guest || session?.username;
+  const hasChat = !!c?.history.length;
+  const current = c?.id;
+  const path = (id: string) => "cases/" + id;
+  function apply(data?: Case) {
+    setCase(data);
+    if (data) {
+      sessionStorage.setItem("case", data.id);
+      setLang(languages.indexOf(data.language));
+    } else {
+      sessionStorage.removeItem("case");
+      setDraft("");
+      setTab(false);
+      setSound(false);
     }
-    load().catch((e) => warn(e.message));
+  }
+  async function run(fn: () => Promise<void>) {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    warn("");
+    try {
+      await fn();
+    } catch (err) {
+      voice.stop();
+      const message = String(err);
+      warn(message);
+      if (message.includes("Session expired")) {
+        apply();
+        setSession(undefined);
+        setCases([]);
+      }
+      if (message.includes("Refresh") && current) {
+        try {
+          apply(await api<Case>(path(current)));
+        } catch {
+          apply();
+        }
+      }
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+  async function recent() {
+    setCases(await api<Recent[]>("cases"));
+  }
+  useEffect(() => {
+    void run(async () => {
+      const conf = await api<Config>("config");
+      setConfig(conf);
+      const auth = await api<Session>("session");
+      setSession(auth);
+      const id = sessionStorage.getItem("case");
+      if (auth.guest || auth.username) {
+        await recent();
+        if (id) {
+          try {
+            const saved = await api<Case>(path(id));
+            apply(saved);
+            setTab(!!saved.final);
+          } catch {
+            apply();
+          }
+        }
+      } else if (conf.require_account) setPanel("account");
+    });
     return () => voice.stop();
   }, [voice]);
   useEffect(() => {
-    document.documentElement.lang = lang;
+    document.documentElement.lang =
+      languages[lang] === "hi-en" ? "hi-Latn" : languages[lang];
   }, [lang]);
-  useEffect(() => {
-    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
-  }, [last, busy]);
-  async function ensure(): Promise<Case> {
+  async function ensure() {
     if (c) return c;
-    const data = await api("cases", { language: lang });
-    sessionStorage.setItem("case", data.id);
-    setCase(data);
-    return data;
-  }
-  async function act(action: string, data: object = {}) {
-    if (busy || !config) return;
-    setBusy(true);
-    warn("");
-    voice.stop();
-    try {
-      const current = await ensure();
-      const res: Case = await api("cases/" + current.id + "/" + action, {
-        revision: current.revision,
-        ...data,
-      });
-      setCase(res);
-      setDraft("");
-      if (sound) voice.speak(config, res);
-    } catch (e) {
-      warn(String(e));
-    } finally {
-      setBusy(false);
+    if (!active) {
+      if (config?.require_account) {
+        setPanel("account");
+        throw Error("Please sign in");
+      }
+      setSession(await api<Session>("auth/guest", {}));
     }
+    const created = await api<Case>("cases", { language: languages[lang] });
+    apply(created);
+    return created;
   }
-  async function listen() {
-    if (state === "listening") {
+  function show(e: Evidence[]) {
+    voice.stop();
+    setRefs(e);
+    setPanel("sources");
+  }
+  function open(p: Panel) {
+    voice.stop();
+    warn("");
+    setPanel(p);
+  }
+  function act(kind: string, body: object = {}) {
+    voice.stop();
+    void run(async () => {
+      const data = await ensure();
+      const res = await api<Case>(path(data.id) + "/" + kind, {
+        revision: data.revision,
+        ...body,
+      });
+      apply(res);
+      if (kind === "turn") setDraft("");
+      if (kind === "review") setTab(true);
+      if (config && res.consent && sound) voice.speak(config, res);
+      await recent();
+    });
+  }
+  function speak(action: AudioAction, approved = false) {
+    if (!config) return;
+    if (action === "listen" && state === "listening") {
       voice.finish();
       return;
     }
-    if (!config || busy) return;
-    warn("");
     voice.stop();
-    setBusy(true);
-    try {
-      const current = await ensure();
-      void voice.listen(config, current);
-    } catch (e) {
-      warn(String(e));
-    } finally {
-      setBusy(false);
+    if (!approved && !c?.consent) {
+      next.current = action;
+      setPanel("consent");
+      return;
     }
+    void run(async () => {
+      let data = await ensure();
+      if (!data.consent) {
+        data = await api<Case>(path(data.id) + "/preferences", {
+          revision: data.revision,
+          language: data.language,
+          consent: true,
+        });
+        apply(data);
+        setSound(true);
+      }
+      if (action === "enable") setSound(true);
+      if (action === "listen") void voice.listen(config, data);
+      if (action === "speak") voice.speak(config, data);
+    });
   }
-  async function reset() {
+  function newChat() {
+    voice.stop();
+    apply();
+    setPanel(null);
+    warn("");
+  }
+  function remove(id: string) {
     if (
-      c &&
       !confirm(
-        l("Delete this case and start again?", "फ़ाइल हटाकर फिर शुरू करें?"),
+        l(
+          "Delete this case permanently?",
+          "इस फ़ाइल को हटाएँ?",
+          "File delete karein?",
+        ),
       )
     )
       return;
     voice.stop();
-    try {
-      const id = sessionStorage.getItem("case");
-      if (id) await api("cases/" + id, undefined, "DELETE");
-      sessionStorage.removeItem("case");
-      setCase(undefined);
-      setDraft("");
-      warn("");
-      if (!config) location.reload();
-    } catch (e) {
-      warn(String(e));
-    }
+    void run(async () => {
+      await api(path(id), undefined, "DELETE");
+      if (current === id) newChat();
+      await recent();
+    });
   }
   if (!config)
     return (
-      <main>
-        {err || "Opening VoiceBrain…"}
-        {err && <button onClick={() => location.reload()}>Retry</button>}
-      </main>
+      <div className="loading" role="status">
+        {error || "Opening VoiceBrain…"}
+        {error && <button onClick={() => location.reload()}>Retry</button>}
+      </div>
     );
-  const listening = state === "listening";
-  const status =
-    busy || state === "thinking"
-      ? l("Thinking…", "सोच रहे हैं…")
-      : listening
-        ? l("Listening · tap to stop", "सुन रहे हैं · रोकें")
-        : state === "speaking"
-          ? l("Speaking · tap to interrupt", "बोल रहे हैं · बीच में बोलें")
-          : l("Tap to speak", "बोलने के लिए दबाएँ");
-  const steps = hi
-    ? [
-        "आपकी ज़रूरत",
-        "सेवा का रास्ता",
-        "ज़रूरी जानकारी",
-        "शर्तों की जाँच",
-        "दस्तावेज़",
-        "फ़ाइल की समीक्षा",
-        "अगला कदम",
-      ]
-    : [
-        "Understand your need",
-        "Find your pathway",
-        "Collect key details",
-        "Check requirements",
-        "Check documents",
-        "Review your case file",
-        "See your next step",
-      ];
-  const index = [
-    "intake",
-    "pathway",
-    "information",
-    "validation",
-    "documents",
-    "review",
-    "next",
-  ].indexOf(c?.stage || "intake");
-  const current = Math.max(0, index);
-  const choice = (key: string, selected?: string | null) => (
-    <div className="choices">
-      {[
-        ["yes", "Yes", "हाँ"],
-        ["no", "No", "नहीं"],
-        ["unsure", "Not sure", "पता नहीं"],
-      ].map(([value, en, h]) => (
-        <button
-          disabled={busy || listening}
-          key={value}
-          aria-pressed={selected === value}
-          onClick={() => act("change", { field: key, value })}
-        >
-          {l(en, h)}
-        </button>
-      ))}
+  const name = config.name[lang] ?? config.name[1];
+  const history = (
+    <div className="recent">
+      <h3>
+        <History size={16} />
+        {l("Recent chats", "हाल की बातचीत", "Recent chats")}
+      </h3>
+      {!cases.length ? (
+        <small>
+          {l(
+            "Your conversations will appear here.",
+            "आपकी बातचीत यहाँ दिखेगी।",
+            "Aapki chats yahan dikhengi.",
+          )}
+        </small>
+      ) : (
+        cases.map((r, i) => (
+          <div
+            className={current === r.id ? "entry current" : "entry"}
+            key={r.id}
+          >
+            <button
+              disabled={busy}
+              onClick={() => {
+                voice.stop();
+                void run(async () => {
+                  apply(await api<Case>(path(r.id)));
+                  setDraft("");
+                  setTab(r.final);
+                  setPanel(null);
+                  setSound(false);
+                });
+              }}
+            >
+              <MessageSquare size={15} />
+              <span>
+                {name}
+                <small>
+                  {new Date(r.updated.replace(" ", "T") + "Z").toLocaleString(
+                    "en-IN",
+                    {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    },
+                  )}
+                </small>
+              </span>
+            </button>
+            <button
+              disabled={busy}
+              aria-label={"Delete case " + (i + 1)}
+              onClick={() => remove(r.id)}
+            >
+              <Trash2 size={15} />
+            </button>
+          </div>
+        ))
+      )}
     </div>
   );
-  function refs(keys: string[]) {
-    const evidence = keys.flatMap((k) => c?.sources[k] || []);
-    return evidence.length ? (
-      <button
-        className="source"
-        onClick={() => {
-          setSources(evidence);
-          dialog.current?.showModal();
-        }}
-      >
-        <BookOpen size={15} />
-        {evidence[0].title} · p. {evidence[0].page}
-        {evidence.length > 1 ? " +" + (evidence.length - 1) : ""}
-        <ArrowUpRight size={14} />
-      </button>
-    ) : null;
-  }
-  const statuses: Record<string, string> = {
-    AVAILABLE: l("Available", "उपलब्ध"),
-    MISSING: l("Missing", "नहीं है"),
-    CONFIRMED: l("Confirmed", "पुष्टि हुई"),
-    NEEDS_CONFIRMATION: l("Unconfirmed", "पुष्टि बाकी"),
-    CONDITIONALLY_REQUIRED: l("Conditional", "शर्त पर"),
-    NOT_ESTABLISHED: l("Not established", "जानकारी नहीं"),
-  };
-  const roles: Record<string, string> = {
-    required: l("Required", "ज़रूरी"),
-    fact: l("Your answer", "आपका उत्तर"),
-    optional: l("Optional", "वैकल्पिक"),
-    conditional: l("Only if yes", "हाँ होने पर"),
-    unlisted: l("Not listed", "सूची से बाहर"),
-  };
-  const mic = (
+  const account = (
     <button
-      className={"mic " + state}
-      disabled={busy || state === "thinking"}
-      aria-label={status}
-      onClick={listen}
+      className="user"
+      onClick={() => open(session?.username ? "privacy" : "account")}
     >
-      {listening ? <Square fill="currentColor" /> : <Mic />}
+      <UserRound size={18} />
+      {session?.username || l("Sign in", "साइन इन", "Sign in")}
+    </button>
+  );
+  const start = (
+    <button className="new" onClick={newChat} disabled={busy}>
+      <Plus size={18} />
+      {l("New chat", "नई बातचीत", "New chat")}
+    </button>
+  );
+  const privacy = (
+    <button onClick={() => open("privacy")}>
+      <Settings2 size={18} />
+      {l("Settings", "सेटिंग", "Settings")}
     </button>
   );
   return (
-    <>
-      <header>
-        <div className="wrap bar">
-          <div className="brand">
-            <span>
-              <AudioLines />
-            </span>
-            VoiceBrain <b>Citizen</b>
+    <div className="layout">
+      <aside>
+        <div className="brand">
+          <AudioLines />
+          VoiceBrain
+        </div>
+        {start}
+        {history}
+        <div className="bottom">
+          {privacy}
+          {account}
+        </div>
+      </aside>
+      <main>
+        <header>
+          <button
+            className="mobile"
+            onClick={() => open("history")}
+            aria-label="Menu"
+          >
+            <Menu />
+          </button>
+          <b className="mobile">VoiceBrain</b>
+          <div className="switch">
+            <button aria-pressed={!tab} onClick={() => setTab(false)}>
+              <MessageSquare />
+              {l("Conversation", "बातचीत", "Chat")}
+            </button>
+            <button
+              disabled={!c?.intent}
+              aria-pressed={tab}
+              onClick={() => setTab(true)}
+            >
+              <Files />
+              {l("Case file", "मेरी फ़ाइल", "Case file")}
+            </button>
           </div>
           <div className="tools">
             <label>
-              <Languages size={18} />
+              <Globe2 />
               <select
+                disabled={busy}
                 aria-label="Language"
-                value={lang}
-                disabled={!!c || busy}
-                onChange={(e) => setHi(e.target.value === "hi")}
+                value={languages[lang]}
+                onChange={(e) => {
+                  const language = e.target.value;
+                  voice.stop();
+                  if (c) act("preferences", { language, consent: c.consent });
+                  else setLang(languages.indexOf(language));
+                }}
               >
                 <option value="en">English</option>
                 <option value="hi">हिन्दी</option>
+                <option value="hi-en">Hinglish</option>
               </select>
-              <ChevronDown size={15} />
+              <ChevronDown />
             </label>
             <button
-              aria-label="Toggle speech"
               aria-pressed={sound}
+              aria-label="Toggle speech"
+              disabled={busy}
               onClick={() => {
-                if (state === "speaking") voice.stop();
-                setSound(!sound);
+                if (sound) {
+                  voice.stop();
+                  setSound(false);
+                } else speak("enable");
               }}
             >
               {sound ? <Volume2 /> : <VolumeX />}
             </button>
-            <button disabled={busy} onClick={reset} aria-label="Start over">
-              <RefreshCw />
-              <span>{l("Start over", "फिर शुरू करें")}</span>
-            </button>
           </div>
+        </header>
+        <div className="workspace">
+          <div className="service">
+            <BookOpen size={15} />
+            {name}
+            <span>
+              {config.demo
+                ? l("Fictional demo", "काल्पनिक डेमो", "Fictional demo")
+                : config.kind === "reference"
+                  ? l(
+                      "Public source pilot",
+                      "सार्वजनिक स्रोत पायलट",
+                      "Public source pilot",
+                    )
+                  : l("Reviewed pack", "समीक्षित स्रोत", "Reviewed pack")}
+            </span>
+          </div>
+          {busy && (
+            <div className="progress" role="status">
+              {l("Working…", "प्रक्रिया जारी है…", "Working…")}
+            </div>
+          )}
+          {error && !panel && (
+            <div className="error" role="alert">
+              {error}
+              <button onClick={() => warn("")}>×</button>
+            </div>
+          )}
+          <fieldset
+            disabled={busy}
+            className={
+              "content " + (tab ? "caseView" : hasChat ? "chatView" : "home")
+            }
+          >
+            {tab && c?.intent ? (
+              <CaseFile
+                c={c}
+                l={l}
+                act={act}
+                show={show}
+                chat={() => setTab(false)}
+              />
+            ) : (
+              <>
+                {c && hasChat ? (
+                  <Conversation
+                    start={() =>
+                      act("turn", {
+                        text: config.example[lang] ?? config.example[1],
+                      })
+                    }
+                    l={l}
+                    c={c}
+                    show={show}
+                    word={word}
+                    busy={busy}
+                    openCase={() => setTab(true)}
+                    replay={() => speak("speak")}
+                    answer={(value) =>
+                      act("change", { field: c.current, value })
+                    }
+                  />
+                ) : (
+                  <Welcome
+                    l={l}
+                    config={config}
+                    lang={lang}
+                    state={state}
+                    listen={() => speak("listen")}
+                    send={(text) => act("turn", { text })}
+                  />
+                )}
+                <Composer
+                  l={l}
+                  state={state}
+                  draft={draft}
+                  setDraft={setDraft}
+                  stop={() => voice.stop()}
+                  send={(text) => act("turn", { text })}
+                  listen={() => speak("listen")}
+                  upload={() => {
+                    void run(async () => {
+                      await ensure();
+                      open("reader");
+                    });
+                  }}
+                />
+              </>
+            )}
+          </fieldset>
+          {tab && state === "speaking" && (
+            <button onClick={() => voice.stop()}>
+              {l("Stop speaking", "आवाज़ रोकें", "Stop")}
+            </button>
+          )}
+          <footer>
+            <ShieldCheck size={15} />
+            {l(
+              config.notice,
+              "यह सहायक सिर्फ़ तैयारी में मदद करता है। पात्रता तय नहीं करता और आवेदन नहीं भेजता।",
+              "Sirf taiyari mein madad. Eligibility decide ya application submit nahi hoti.",
+            )}
+          </footer>
         </div>
-      </header>
-      <main className="wrap">
-        <div className="kicker">
-          <span>
-            <span className="dot" />
-            {config.demo
-              ? l("Fictional demo", "काल्पनिक डेमो")
-              : l("Reviewed pack", "समीक्षित पैक")}
-          </span>
-          <span>{config.name[+hi]}</span>
-        </div>
-        <div className="grid">
-          <section className="card talk">
-            {!last ? (
-              <div className="hero">
-                <Landscape />
-                <div className="hello">
-                  {l("Namaste", "नमस्ते")} <span>✳</span>
-                </div>
-                <h1>{l("How can I help you?", "मैं कैसे मदद करूँ?")}</h1>
+        <nav className="mobile">
+          <button aria-pressed={!tab} onClick={() => setTab(false)}>
+            <MessageSquare />
+            {l("Chat", "बातचीत")}
+          </button>
+          <button
+            disabled={!c?.intent}
+            aria-pressed={tab}
+            onClick={() => setTab(true)}
+          >
+            <Files />
+            {l("Case file", "फ़ाइल")}
+          </button>
+          {privacy}
+        </nav>
+      </main>
+      {panel && (
+        <Modal close={() => setPanel(null)}>
+          {panel === "history" && (
+            <>
+              {start}
+              {history}
+              {account}
+            </>
+          )}
+          {panel === "sources" && <EvidenceList items={refs} l={l} />}
+          {panel === "reader" && <Reader l={l} />}
+          {panel === "account" && (
+            <Account
+              l={l}
+              done={(s) => {
+                newChat();
+                setSession(s);
+                setCases([]);
+                void run(recent);
+              }}
+            />
+          )}
+          {(panel === "privacy" || panel === "consent") && (
+            <>
+              <h2>
+                {l("Voice & privacy", "आवाज़ और गोपनीयता", "Voice aur privacy")}
+              </h2>
+              <p>
+                {l(
+                  "For this case, allow speech services to process audio and replies? Browser recognition can send audio off-device.",
+                  "इस फ़ाइल में आवाज़ और उत्तर संसाधित करने की अनुमति दें? ब्राउज़र आवाज़ बाहर भेज सकता है।",
+                  "Is case mein audio aur replies process karne dein? Browser audio bahar bhej sakta hai.",
+                )}
+              </p>
+              <p>
+                {config.stt} STT · {config.tts} TTS
+              </p>
+              {config.ai && (
                 <p>
                   {l(
-                    "Speak naturally in English, Hindi or a mix of both.",
-                    "हिन्दी, अंग्रेज़ी या दोनों मिलाकर बोलें।",
+                    "This also sends messages and case answers to Gemini.",
+                    "संदेश और उत्तर Gemini को भी भेजे जाएँगे।",
+                    "Messages aur answers Gemini ko bhi jayenge.",
                   )}
                 </p>
-                <div className={"sound " + (active ? "moving" : "")}>
-                  {[false, true].map((m) => (
-                    <div key={String(m)} className="wave">
-                      {Array.from({ length: 19 }, (_, i) => (
-                        <i
-                          key={i}
-                          style={{
-                            height: [
-                              6, 10, 18, 13, 27, 34, 19, 30, 46, 63, 31, 24, 50,
-                              33, 27, 13, 21, 11, 6,
-                            ][i],
-                            animationDelay: -i * 0.117 + "s",
-                          }}
-                        />
-                      ))}
-                    </div>
-                  ))}
-                  {mic}
-                </div>
-                <strong aria-live="polite">{status}</strong>
-              </div>
-            ) : (
-              <div className="thread" ref={thread} role="log">
-                {c?.history.map((e, i) => (
-                  <div key={i}>
-                    <div className="human">{e.input}</div>
-                    <div className="bot">
-                      <AudioLines size={21} />
-                      <div>
-                        {e.reply}
-                        {refs(e.references)}
-                        {e.engine === "fallback" && (
-                          <small>Gemini unavailable · rule mode</small>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                {c?.current && last && !last.reply.includes(c.question) && (
-                  <p>{c.question}</p>
-                )}
-                {c?.current && choice(c.current)}
-                {busy && <p>{status}</p>}
-              </div>
-            )}
-            <div className="composer">
-              {last ? (
-                <div className="controls">
-                  {mic}
-                  {active && (
-                    <AudioLines aria-hidden="true" className="feedback" />
+              )}
+              <p>
+                {l(
+                  "Cases expire after inactive days",
+                  "निष्क्रिय दिनों के बाद फ़ाइल हटेगी",
+                  "Inactive days ke baad files hatengi",
+                )}{" "}
+                · {config.retention_days}
+              </p>
+              {c?.consent ? (
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setPanel(null);
+                    setSound(false);
+                    act("preferences", {
+                      language: c.language,
+                      consent: false,
+                    });
+                  }}
+                >
+                  {l(
+                    "Disable provider access",
+                    "अनुमति हटाएँ",
+                    "Access band karein",
                   )}
-                  <strong aria-live="polite">{status}</strong>
-                  <span />
-                  {active && (
-                    <button onClick={() => voice.stop()}>
-                      <Square />
-                      {l("Stop", "रोकें")}
-                    </button>
-                  )}
-                  <button
-                    onClick={() => c && voice.speak(config, c)}
-                    disabled={busy || listening}
-                  >
-                    <RotateCcw />
-                    {l("Repeat", "दोहराएँ")}
-                  </button>
-                </div>
+                </button>
               ) : (
                 <button
-                  className="example"
-                  disabled={busy || listening}
-                  onClick={() => act("turn", { text: config.example[+hi] })}
-                >
-                  <MessageCircle size={17} />
-                  {l("Try", "उदाहरण")} “{config.example[+hi]}”{" "}
-                  <ArrowUpRight size={16} />
-                </button>
-              )}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (draft.trim()) act("turn", { text: draft });
-                }}
-              >
-                <input
-                  aria-label="Your message"
-                  value={draft}
-                  maxLength={500}
-                  readOnly={listening}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder={
-                    listening
-                      ? status
-                      : l(
-                          "Or type your message here…",
-                          "या यहाँ अपना संदेश लिखें…",
-                        )
-                  }
-                />
-                <button
-                  aria-label="Send"
-                  disabled={!draft.trim() || busy || listening}
-                >
-                  <ArrowUp />
-                </button>
-              </form>
-              {err && (
-                <p className="error" role="alert">
-                  {err}
-                </p>
-              )}
-              <small>
-                {l(
-                  "Check your words before sending. Leave out personal details.",
-                  "भेजने से पहले जाँचें। निजी जानकारी न दें।",
-                )}
-              </small>
-            </div>
-          </section>
-          <aside className="card">
-            <div className="row">
-              <Footprints />
-              <h2>{l("Your journey", "आपकी यात्रा")}</h2>
-            </div>
-            <div className="track">
-              <div style={{ width: ((current + 1) / 7) * 100 + "%" }} />
-            </div>
-            <ol>
-              {steps.map((s, i) => (
-                <li
-                  key={s}
-                  className={i === current ? "now" : i < current ? "done" : ""}
-                  aria-current={i === current ? "step" : undefined}
-                >
-                  <span>{i < current ? <Check size={15} /> : i + 1}</span>
-                  {s}
-                </li>
-              ))}
-            </ol>
-            <div className="mode">
-              <Headphones />
-              <div>
-                <b>
-                  {config.ai
-                    ? "Gemini"
-                    : l("Rule-based demo", "नियम आधारित डेमो")}
-                </b>
-                <small>
-                  {config.stt} STT · {config.tts} TTS
-                </small>
-              </div>
-            </div>
-          </aside>
-        </div>
-        {c?.intent && (
-          <section className="card review">
-            <div className="row">
-              <FileText />
-              <h2>{c.final ? c.summary : l("Your checklist", "आपकी सूची")}</h2>
-            </div>
-            <p>
-              {c.intent} {refs([c.pathway])}
-            </p>
-            <div className="items">
-              {c.rows.map((r) => (
-                <article key={r.key}>
-                  <div className="row">
-                    <b>{r.name}</b>
-                    <span className={r.status}>{statuses[r.status]}</span>
-                  </div>
-                  <small>
-                    {roles[r.role]} {r.condition}
-                  </small>
-                  <p>
-                    {r.explanation} {r.action}
-                  </p>
-                  {r.key && refs([r.key])}
-                  {!r.locked && choice(r.key, r.value)}
-                </article>
-              ))}
-            </div>
-            {c.stage === "review" && (
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => act("review")}
-              >
-                {l("Confirm & create case file", "पुष्टि करके फ़ाइल बनाएँ")}
-                <ArrowUpRight />
-              </button>
-            )}
-            {c.final && (
-              <div className="final">
-                <h3>{l("Next step", "अगला कदम")}</h3>
-                <p>{c.action}</p>
-                {refs([
-                  c.referral,
-                  ...c.rows.filter((r) => r.action).map((r) => r.key),
-                ])}
-                <a
                   className="primary"
-                  href={"/api/" + base + "/export"}
-                  download
+                  onClick={() => {
+                    setPanel(null);
+                    speak(
+                      panel === "consent" ? next.current : "permission",
+                      true,
+                    );
+                  }}
                 >
-                  <Download />
-                  {l("Download case file", "फ़ाइल डाउनलोड करें")}
-                </a>
-              </div>
-            )}
-          </section>
-        )}
-        <footer>
-          <ShieldCheck size={19} />
-          <div>
-            {config.notice}
-            <small>
-              {l(
-                "Speech services may process audio externally. Start over deletes the saved case and unlocks language selection.",
-                "बाहरी सेवा आवाज़ संसाधित कर सकती है। फिर शुरू करने से फ़ाइल मिटेगी और भाषा बदल सकेंगे।",
+                  {l(
+                    "Allow for this case",
+                    "इस फ़ाइल के लिए अनुमति दें",
+                    "Is case ke liye allow",
+                  )}
+                </button>
               )}
-            </small>
-          </div>
-        </footer>
-      </main>
-      <dialog ref={dialog}>
-        <div className="row">
-          <Info />
-          <h2>{l("Source evidence", "स्रोत")}</h2>
-          <button aria-label="Close" onClick={() => dialog.current?.close()}>
-            <X />
-          </button>
-        </div>
-        {config.demo && <p>Fictional demo · काल्पनिक उदाहरण</p>}
-        {sources.map((s, i) => (
-          <article key={i}>
-            <b>
-              {s.title} · v{s.version}
-            </b>
-            <small>
-              {s.source} · p. {s.page} · {s.section} · {s.rule}
-            </small>
-            <blockquote>{s.text}</blockquote>
-          </article>
-        ))}
-      </dialog>
-    </>
+              <button className="secondary" onClick={() => setPanel(null)}>
+                {l("Back to chat", "वापस जाएँ", "Back to chat")}
+              </button>
+              {panel === "privacy" && (
+                <>
+                  {c && (
+                    <button className="secondary" onClick={() => remove(c.id)}>
+                      {l("Delete case", "फ़ाइल हटाएँ", "Delete case")}
+                    </button>
+                  )}
+                  {session?.username ? (
+                    <button
+                      className="secondary"
+                      onClick={() => {
+                        void run(async () => {
+                          await api("session", undefined, "DELETE");
+                          setSession(undefined);
+                          setCases([]);
+                          newChat();
+                        });
+                      }}
+                    >
+                      {l("Sign out", "साइन आउट")}
+                    </button>
+                  ) : (
+                    account
+                  )}
+                </>
+              )}
+            </>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </Modal>
+      )}
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

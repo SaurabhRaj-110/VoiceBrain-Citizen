@@ -1,4 +1,7 @@
 export interface Config {
+  kind: string;
+  require_account: boolean;
+  retention_days: number;
   demo: boolean;
   ai: boolean;
   stt: string;
@@ -20,10 +23,16 @@ export interface Row {
   action: string;
 }
 export interface Evidence {
+  authority: string;
+  url: string | null;
+  published: string | null;
+  checked: string | null;
+  sha256: string;
+  status: string;
   title: string;
   source: string;
   version: string;
-  page: number;
+  page: number | null;
   section: string;
   text: string;
   rule: string;
@@ -36,6 +45,8 @@ export interface Turn {
   engine: string;
 }
 export interface Case {
+  consent: boolean;
+  unknown: string[];
   id: string;
   language: string;
   revision: number;
@@ -52,3 +63,17 @@ export interface Case {
   referral: string;
   pathway: string;
 }
+export interface Session {
+  guest: boolean;
+  username: string | null;
+}
+export interface Recent {
+  id: string;
+  updated: string;
+  final: boolean;
+}
+export interface DocumentRead {
+  status: string;
+  pages: { preview: string; page: number; ocr: boolean; topics: string[] }[];
+}
+export type Local = (en: string, hi: string, mix?: string) => string;

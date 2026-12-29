@@ -48,6 +48,7 @@ var/
 !docs/VoiceBrain-Citizen.mp4
 data/*
 !data/test_fixtures/
+!data/prayagraj/
 !data/approved_pack/
 data/approved_pack/*
 !data/approved_pack/README.md

@@ -1,33 +1,43 @@
-# VoiceBrain Citizen architecture
+# Runtime architecture
 
-~~~mermaid
+FastAPI serves the built React client, a JSON API and a speech socket. One process loads one service pack. Browser speech may use the operating system or a browser vendor. All custom cloud integrations run in Python.
+
+```mermaid
 flowchart TD
- A[Microphone] --> B{Recognition}
- B -->|Browser interim| C[Editable draft]
- B -->|WebSocket PCM| D[Gemini WAV transcription]
- D --> C
- T[Typed answer] --> C
- C -->|HTTP| E[Scope and uncertainty guards]
- E --> F[Structured proposal or local parser]
- F --> G[Workflow and case review]
- H[Reviewed manifest and PDF or text] --> I[Checked section index]
- I --> G
- G <-->|Revision check| J[(SQLite)]
- G --> K[Question and evidence]
- K --> L[Browser voice or ElevenLabs PCM]
- G --> M[Markdown summary or referral]
-~~~
+    UI["React client"] -->|Text and edits| API["Case API"]
+    UI -->|PCM or playback request| WS["Speech gateway"]
+    UI -->|Public notice| Reader["Isolated preview process"]
+    Reader -->|Unverified text| UI
+    WS -->|Consent and ownership| STT["Gemini transcription"]
+    STT -->|Editable draft| UI
+    API --> Guard["Scope and privacy checks"]
+    Guard -->|Permitted with consent| AI["Gemini structured plan"]
+    AI --> Flow["Workflow validation"]
+    Guard -->|Local path| Flow
+    Pack["Reviewed rules and source excerpts"] --> Flow
+    Flow -->|Compare and save| DB["SQLite"]
+    DB -->|Latest authorized reply| WS
+    WS --> TTS["ElevenLabs PCM stream"]
+    TTS --> UI
+    Flow -->|Citations and checklist| UI
+```
 
-## Control and evidence
+## Processing a turn
 
-A single local service uses one pack. At startup it maps reviewed rule keys to extracted source spans. Queries use bounded Unicode phrase matches and optional conjunctions. Structured decisions use rule keys directly. The pack is small enough that a linear scan avoids an external search service. Documents are indexed by role and controlling condition. No web corpus, external tools or arbitrary answer generation are involved.
+1. The application in backend/main.py loads Settings, Pack, Store and provider adapters. backend/contracts.py defines the provider and persistence interfaces. backend/security.py handles cookies, limits and JSON errors.
+2. backend/api.py reads the case under the authenticated owner and submitted revision. backend/workflow.py checks scope, common identifiers, noise and authority requests. A permitted turn may call Providers.interpret with case facts, pending values, language, active question and discussion topic. Gemini supplies a typed plan. Parser errors and timeouts return to local rules.
+3. backend/dialogue.py resolves follow-ups from saved events. The workflow checks spans, topic keys and uncertainty. A model confidence below 0.65 triggers clarification. A journey suggested without a lexical match needs a quoted span and at least 0.85 confidence. These thresholds are heuristics. An extracted yes or no remains pending until confirmed. Direct answers and explicit checklist edits can confirm a fact. Unsure leaves it open.
+4. A controlling fact precedes dependent fields. A changed answer invalidates a prior final summary. Review requires answers to every active nonoptional question. A confirmed missing document can produce a referral. The optional AI summary step can only reorder existing rows. The server constructs every reply from controlled wording and user answer labels.
+5. backend/storage.py updates the JSON snapshot only if owner, pack and revision still match. A concurrent loser gets 409. Database transactions do not span network calls. Only reviewed cases export through workflow.export.
 
-The first request resolves intent and pathway in one turn. The event records the pathway decision. The current step shows the next unresolved task. Fact collection precedes dependent documents. Natural-language findings remain proposals until the user answers directly or selects a button. Uncertainty prompts clarification. A conditional document stays locked while its controlling answer is unknown. Changing that answer clears obsolete status. Any change invalidates the prior final case. Missing documents permit a referral. Missing required answers block the review endpoint. The final action is a reviewed remedy or the reviewed referral.
+## Two document paths
 
-A model receives only this turn, topic definitions, current values and pending confirmations. It can classify a question, choose reviewed phrasing, propose grounded spans and order existing summary fields. The server checks spans, keys and route matches, assembles approved text, and rejects incomplete outlines. Gemini never submits anything, composes official requirements or assigns eligibility. If reasoning fails the local parser takes over. Matching remains limited and human review is essential.
+The trusted path uses backend/pack.py. It checks headings, verbatim quotations, source status and dependencies before indexing. The digest covers manifest bytes and each file digest in manifest order. The source hashes identify the stored files. For the web pilot those files contain curated excerpts, not whole web pages. Reviewers must verify meaning, translation, completeness and ongoing validity separately.
 
-## Persistence and speech
+The lexical index splits quoted text into windows of 120 words with a 100-word step. A rule qualifies through an exact alias, all required term groups, or at least two matching English terms covering 60% of query terms. Ranking weights the longest alias by four, adds the maximum term overlap and one point for a complete term-group match. Hindi and Hinglish rely primarily on aliases and contextual interpretation. This small index has no embedding service. Only pre-mapped rules can contribute claims.
 
-The cases table contains id, pack digest, integer revision, JSON state and update time. Each event records the normalized user action, step, decision, proposed changes, reply, evidence keys and engine. This audit history is mutable with the record and does not retain raw speech. A compare-and-swap update prevents stale writes. SQLite runs short synchronous queries. Use one trusted local instance.
+The untrusted path in backend/documents.py accepts a public notice. PDF text extraction precedes page OCR. Images use Tesseract. Text uses form feeds, and JSON uses titled sections. A subprocess returns bounded previews with possible topic matches. Previews cannot create evidence, alter case answers or reach Gemini. [Pack admission](../data/approved_pack/README.md) is a separate operator procedure.
 
-Browser recognition can return interim words. The optional cloud path transports mono signed PCM16 blocks over a WebSocket. It wraps the utterance as WAV for one transcription after capture. Audio stays in process memory. A low-confidence result requires a new attempt. Browser speech synthesis is the default. ElevenLabs streams 24 kHz signed PCM16 into scheduled Web Audio buffers. The browser carries odd trailing bytes across frames. Tapping the mic during playback invalidates old callbacks and cancels speech. Provider failures leave visible text available. Browser recognition and live provider calls may transmit user data outside the device.
+## Speech and UI
+
+frontend/src/main.tsx coordinates session, navigation, revision, consent and state. Conversation.tsx, Panels.tsx and CaseFile.tsx render the separate experiences. api.ts and types.ts define HTTP interaction. speech.ts manages one active capture or playback, clearing media tracks, audio contexts, timers and sockets on cancellation. pcm.js produces 1024-sample blocks and flushes a final partial block. The browser STT path displays interim results. Gemini receives a complete WAV after capture ends. Both paths require explicit send. Read-along uses browser word events when available. ElevenLabs sends audio without word alignment. Its player carries an odd trailing byte across frames and schedules PCM buffers on a shared playback clock. Microphone activation interrupts playback. There is no continuous background listening.

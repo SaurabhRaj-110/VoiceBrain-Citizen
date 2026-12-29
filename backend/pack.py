@@ -6,14 +6,17 @@ import sys
 from pathlib import Path
 from typing import Annotated, Literal
 
+from datetime import date
+from urllib.parse import urlsplit
 from pydantic import Field
-from pypdf import PdfReader
+from .documents import extract, chunks
+
 
 from .config import ROOT
 from .models import Model
 
 Word = Annotated[str, Field(min_length=1)]
-Pair = tuple[Word, Word]
+Pair = tuple[Word, Word] | tuple[Word, Word, Word]
 
 
 class Document(Model):
@@ -21,6 +24,11 @@ class Document(Model):
     file: Word
     title: Word
     version: Word
+    authority: Word
+    url: Word | None = None
+    published: date | None = None
+    checked: date | None = None
+    status: Literal["synthetic", "source_checked", "approved"]
 
 
 class Rule(Model):
@@ -48,7 +56,7 @@ class Rule(Model):
 
 class Manifest(Model):
     id: Word
-    kind: Literal["fixture", "approved"]
+    kind: Literal["fixture", "reference", "approved"]
     example: Pair
     documents: list[Document]
     rules: list[Rule]
@@ -58,13 +66,10 @@ def clean(s):
     return " ".join(s.split())
 
 
-def sections(path: Path):
-    if path.suffix.lower() == ".pdf":
-        pages = [page.extract_text() or "" for page in PdfReader(path).pages]
-    elif path.suffix.lower() == ".txt":
-        pages = path.read_text("utf-8").split("\f")
-    else:
-        raise ValueError("Expected PDF or UTF-8 TXT")
+def sections(path: Path, lang="eng"):
+    pages = (
+        body for body, _ in extract(path.read_bytes(), path.suffix.lower()[1:], lang)
+    )
     for page, body in enumerate(pages, 1):
         if not clean(body):
             raise ValueError(f"Unreadable page {page}. Supply reviewed text or OCR.")
@@ -91,7 +96,7 @@ def matches(text, terms):
 
 
 class Pack:
-    def __init__(self, folder: Path = ROOT / "data/test_fixtures"):
+    def __init__(self, folder: Path = ROOT / "data/test_fixtures", lang="eng"):
         raw = (folder / "manifest.json").read_bytes()
         self.meta = Manifest.model_validate_json(raw)
         self.demo = self.meta.kind == "fixture"
@@ -105,15 +110,35 @@ class Pack:
         (self.pathway,) = [r for r in self.rules.values() if r.role == "pathway"]
         (self.referral,) = [r for r in self.rules.values() if r.role == "referral"]
         pages = {}
+        hashes = {}
+        expected = {
+            "fixture": "synthetic",
+            "reference": "source_checked",
+            "approved": "approved",
+        }[self.meta.kind]
         for d in docs.values():
+            if d.status != expected:
+                raise ValueError("Verification mismatch")
+            if not self.demo:
+                url = urlsplit(d.url or "")
+                if (
+                    url.scheme != "https"
+                    or not url.hostname
+                    or url.username
+                    or not d.checked
+                    or re.search(r"[\s<>\[\]()]", d.url)
+                ):
+                    raise ValueError("Reviewed HTTPS source and check date required")
             path = (folder / d.file).resolve()
             if path.parent != folder.resolve():
                 raise ValueError("Source outside pack")
             fingerprint.update(hashlib.sha256(path.read_bytes()).digest())
-            pages[d.id] = dict(sections(path))
+            hashes[d.id] = hashlib.sha256(path.read_bytes()).hexdigest()
+            pages[d.id] = dict(sections(path, lang))
         self.digest = fingerprint.hexdigest()
         self.evidence = {}
         self.fields = {}
+        self.index = {}
         for key, r in self.rules.items():
             if not re.fullmatch("[a-z][a-z0-9_]{0,63}", key):
                 raise ValueError(key)
@@ -146,12 +171,19 @@ class Pack:
                 )
                 if clean(quote) not in clean(" ".join(lines[start:end])):
                     raise ValueError("Unverified quotation: " + key)
+                self.index.setdefault(key, []).extend(chunks(quote))
                 self.evidence[key].append(
                     {
                         "source": doc,
                         "title": d.title,
                         "version": d.version,
-                        "page": page,
+                        "page": None if self.meta.kind == "reference" else page,
+                        "url": d.url,
+                        "authority": d.authority,
+                        "status": d.status,
+                        "published": d.published.isoformat() if d.published else None,
+                        "checked": d.checked.isoformat() if d.checked else None,
+                        "sha256": hashes[doc],
                         "section": heading,
                         "text": quote,
                         "rule": key,
@@ -159,25 +191,56 @@ class Pack:
                 )
 
     def retrieve(self, text):
-        return [
-            r
-            for r in self.rules.values()
-            if matches(text, r.aliases + r.negative)
-            or (r.all_terms and all(matches(text, group) for group in r.all_terms))
-        ]
+        terms = set(re.findall(r"[a-z]{4,}", text.casefold())) - {
+            "have",
+            "about",
+            "what",
+            "which",
+            "this",
+            "with",
+            "need",
+            "your",
+            "that",
+            "there",
+            "where",
+            "from",
+        }
+        ranked = []
+        for rule in self.rules.values():
+            exact = max(
+                (
+                    len(w.split())
+                    for w in rule.aliases + rule.negative
+                    if matches(text, [w])
+                ),
+                default=0,
+            )
+            groups = rule.all_terms and all(matches(text, g) for g in rule.all_terms)
+            overlap = max(
+                (
+                    len(terms & set(re.findall(r"[a-z]{4,}", chunk.casefold())))
+                    for chunk in self.index[rule.key]
+                ),
+                default=0,
+            )
+            if exact or groups or (overlap >= 2 and overlap >= len(terms) * 0.6):
+                ranked.append((exact * 4 + overlap + int(bool(groups)), rule))
+        return [r for _, r in sorted(ranked, key=lambda pair: -pair[0])]
 
 
-def load_pack(pin: str):
+def load_pack(pin: str, service="fixture", lang="eng"):
     if not pin:
-        return Pack()
-    pack = Pack(ROOT / "data/approved_pack")
-    if pack.demo or pack.digest != pin:
+        return Pack(ROOT / "data/prayagraj") if service == "prayagraj" else Pack()
+    pack = Pack(ROOT / "data/approved_pack", lang)
+    if pack.meta.kind != "approved" or pack.digest != pin:
         raise ValueError("Expected reviewed approved pack with matching fingerprint")
     return pack
 
 
 if __name__ == "__main__":
-    pack = Pack(Path(sys.argv[1]))
+    from .config import Settings
+
+    pack = Pack(Path(sys.argv[1]), Settings().ocr_languages)
     print(
         pack.meta.id,
         pack.meta.kind,

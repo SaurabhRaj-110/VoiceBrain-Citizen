@@ -31,6 +31,15 @@ class Settings(BaseSettings):
     database: Path = ROOT / "var/cases.sqlite3"
     origins: str = "http://localhost:8000,http://127.0.0.1:8000,http://localhost:5173,http://127.0.0.1:5173"
 
+    service: Literal["prayagraj", "fixture"] = "prayagraj"
+    secure_cookie: bool = False
+    require_account: bool = False
+    session_hours: int = Field(12, ge=1, le=168)
+    retention_days: int = Field(7, ge=1, le=90)
+    requests_per_minute: int = Field(120, ge=1, le=2000)
+    elevenlabs_hindi_voice_id: str = ""
+    ocr_languages: str = Field("eng", pattern=r"^[a-z]{3}(\+[a-z]{3})*$")
+
     @property
     def ai(self):
         return self.live_ai and bool(self.gemini_api_key)

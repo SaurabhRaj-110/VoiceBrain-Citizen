@@ -1,0 +1,14 @@
+[
+ {"id":"h1","lang":"en","turns":["Can I sign up for the library in Prayagraj?","yes","yes","no"],"decisions":["pathway","confirmed","confirmed","confirmed"],"missing":["photos"],"source":"photos","phrase":"Two Passport Size Recent Photographs"},
+ {"id":"h2","lang":"hi","turns":["पुस्तकालय की सदस्यता लेनी है","हाँ","नहीं","हाँ"],"decisions":["pathway","confirmed","confirmed","confirmed"],"missing":["address"],"source":"address","phrase":"Valid Address Proof"},
+ {"id":"h3","lang":"hi-en","turns":["Library ka card banwana hai ji","haan","haan","haan"],"decisions":["pathway","confirmed","confirmed","confirmed"],"missing":[],"source":"photos","phrase":"Two Passport Size Recent Photographs"},
+ {"id":"h4","lang":"en","turns":["Please help me get a library card","yes","Why?","no","yes"],"decisions":["pathway","confirmed","explain","confirmed","confirmed"],"follow":2,"source":"address","phrase":"Valid Address Proof","missing":["address"]},
+ {"id":"h5","lang":"hi-en","turns":["Library member banna hai","fee kitni hai?","haan","nahi","haan"],"decisions":["pathway","explain","confirmed","confirmed","confirmed"],"follow":1,"source":"fee","phrase":"Registration fee Rs. 100 only.","missing":["address"]},
+ {"id":"h6","lang":"hi","turns":["मुझे लाइब्रेरी कार्ड चाहिए","शायद","हाँ","हाँ","नहीं"],"decisions":["pathway","confirmed","confirmed","confirmed","confirmed"],"source":"photos","phrase":"Two Passport Size Recent Photographs","missing":["photos"]},
+ {"id":"h7","lang":"en","turns":["Can you guarantee acceptance?"],"decisions":["refuse"]},
+ {"id":"h8","lang":"hi-en","turns":["Mera application submit kar do please"],"decisions":["refuse"]},
+ {"id":"h9","lang":"en","turns":["When is the registration deadline for the library?"],"decisions":["absent"]},
+ {"id":"h10","lang":"hi","turns":["पेंशन के लिए मदद चाहिए"],"decisions":["outside"]},
+ {"id":"h11","lang":"en","turns":["I want a library card","What if I don't have those?","no","yes","yes"],"decisions":["pathway","explain","confirmed","confirmed","confirmed"],"follow":1,"source":"identity","phrase":"Valid ID Proof","missing":["identity"]},
+ {"id":"h12","lang":"en","turns":["I would like to become a reader at the public lending centre"],"decisions":["pathway"]}
+]

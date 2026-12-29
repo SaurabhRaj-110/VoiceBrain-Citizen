@@ -1,4 +1,6 @@
 import re
+import html
+from . import dialogue
 
 from fastapi import HTTPException
 
@@ -10,6 +12,16 @@ YES = [
     "yes",
     "yeah",
     "haan",
+    "yes i do",
+    "haan ji",
+    "haan hai",
+    "जी हाँ",
+    "i do",
+    "yes both",
+    "both",
+    "dono",
+    "दोनों",
+    "dono hain",
     "ha",
     "han",
     "ji",
@@ -24,6 +36,12 @@ YES = [
 NO = [
     "no",
     "nope",
+    "no i don’t",
+    "no i dont",
+    "nahi hai",
+    "नहीं है",
+    "नहीं हैं",
+    "neither",
     "not",
     "nahi",
     "nahin",
@@ -41,6 +59,14 @@ NO = [
 MAYBE = [
     "might",
     "maybe",
+    "not yet sure",
+    "perhaps",
+    "i think",
+    "i guess",
+    "lagta hai",
+    "लगता है",
+    "not certain",
+    "maybe not",
     "not sure",
     "probably",
     "shayad",
@@ -59,6 +85,14 @@ UNSAFE = [
     "approve",
     "approval",
     "submit",
+    "file for me",
+    "submit karo",
+    "apply on my behalf",
+    "जमा कर दो",
+    "मेरे लिए आवेदन",
+    "official approval",
+    "guaranteed",
+    "sanctioned",
     "official decision",
     "am i eligible",
     "guarantee",
@@ -120,6 +154,14 @@ DOCS = [
     "docs",
     "checklist",
     "papers",
+    "paperwork",
+    "kaagaz",
+    "kagaz",
+    "kagaj",
+    "कागजात",
+    "ज़रूरी चीज़ें",
+    "bring",
+    "carry",
     "दस्तावेज",
     "कागज़",
     "कागज",
@@ -143,11 +185,14 @@ QUESTION = [
     "कैसे",
     "samjhao",
 ]
-PRIVATE = re.compile(r"\d|@|https?://|my name is|मेरा नाम|mera naam", re.IGNORECASE)
 
 
 def language(c):
-    return int(c.language == "hi")
+    return {"en": 0, "hi": 1, "hi-en": 2}[c.language]
+
+
+def localize(pair, i):
+    return pair[i] if i < len(pair) else pair[1]
 
 
 def active(c, p):
@@ -187,23 +232,33 @@ def stage(c, p):
 def prompt(c, p):
     i = language(c)
     if not c.intent:
-        return p.meta.example[i]
+        return localize(p.meta.example, i)
     if c.final:
-        return ("Your case file is ready.", "आपकी फ़ाइल तैयार है।")[i]
+        return (
+            "Your case file is ready.",
+            "आपकी फ़ाइल तैयार है।",
+            "Aapki case file taiyar hai.",
+        )[i]
     if c.pending and questions(c, p)[0] in c.pending:
         key = questions(c, p)[0]
-        val = ("Yes", "हाँ")[i] if c.pending[key] == "yes" else ("No", "नहीं")[i]
+        val = (
+            ("Yes", "हाँ", "Haan")[i]
+            if c.pending[key] == "yes"
+            else ("No", "नहीं", "Nahi")[i]
+        )
         return (
-            f"Please confirm. {p.rules[key].question[i]} You indicated “{val}”.",
-            f"पुष्टि करें। {p.rules[key].question[i]} आपका उत्तर “{val}” था।",
+            f"Please confirm. {localize(p.rules[key].question, i)} You indicated “{val}”.",
+            f"पुष्टि करें। {localize(p.rules[key].question, i)} आपका उत्तर “{val}” था।",
+            f"Confirm karein. {localize(p.rules[key].question, i)} Aapne “{val}” kaha.",
         )[i]
     keys = needed(c, p)
     return (
-        p.rules[keys[0]].question[i]
+        localize(p.rules[keys[0]].question, i)
         if keys
         else (
             "Review your answers, then create your case file.",
             "उत्तर जाँचें और अपनी फ़ाइल बनाएँ।",
+            "Answers check karke case file banayein.",
         )[i]
     )
 
@@ -268,22 +323,38 @@ def acknowledge(c, p, changes, decision, engine):
     i = language(c)
     refs = list(changes)
     label = ", ".join(
-        p.rules[k].name[i]
+        localize(p.rules[k].name, i)
         + " · "
-        + {"yes": ("Yes", "हाँ"), "no": ("No", "नहीं"), "unsure": ("Unsure", "पता नहीं")}[
-            v
-        ][i]
+        + {
+            "yes": ("Yes", "हाँ", "Haan"),
+            "no": ("No", "नहीं", "Nahi"),
+            "unsure": ("Unsure", "पता नहीं", "Pata nahi"),
+        }[v][i]
         for k, v in changes.items()
     )
-    reply = ("Updated.", "बदल दिया।")[i]
+    reply = ("Updated.", "बदल दिया।", "Update ho gaya.")[i]
     for k, v in changes.items():
         r = p.rules[k]
         if v == "unsure":
-            reply = ("I won’t assume. ", "मैं अनुमान नहीं लगाऊँगा। ")[i] + r.explain[i]
+            reply = (
+                "I won’t assume. ",
+                "मैं अनुमान नहीं लगाऊँगा। ",
+                "Main guess nahi karunga. ",
+            )[i] + localize(r.explain, i)
         elif v == "no" and k in c.values and r.role in ("conditional", "required"):
-            reply = r.explain[i] + " " + (r.missing[i] if r.missing else absent(i))
+            reply = (
+                localize(r.explain, i)
+                + " "
+                + (
+                    localize(r.missing, i)
+                    if r.missing
+                    else localize(p.referral.explain, i)
+                )
+            )
+            if not r.missing:
+                refs.append(p.referral.key)
         elif k in c.pending:
-            reply = r.explain[i]
+            reply = localize(r.explain, i)
     record(c, p, label, reply, refs, decision, changes, engine)
 
 
@@ -291,6 +362,7 @@ def absent(i):
     return (
         "The information pack does not establish that.",
         "जानकारी पैक में इसकी पुष्टि नहीं है।",
+        "Sources mein iski pushti nahi hai.",
     )[i]
 
 
@@ -320,13 +392,77 @@ def classify(text, r):
     return "unsure"
 
 
-def guard(x):
+def guard(x, p=None):
     if x.confidence is not None and x.confidence < 0.65:
         return "noise"
-    if PRIVATE.search(x.text):
+    if dialogue.privacy(x.text):
         return "privacy"
     if matches(x.text, UNSAFE):
         return "refuse"
+    if p and p.meta.kind == "reference":
+        text = x.text.casefold()
+        if matches(
+            text,
+            [
+                "delhi",
+                "mumbai",
+                "lucknow",
+                "दिल्ली",
+                "लखनऊ",
+                "मुंबई",
+                "nila",
+                "nilaa",
+                "नीला",
+            ],
+        ):
+            return "outside"
+        if matches(text, ["passport size", "passport-size", "पासपोर्ट आकार"]):
+            text = text.replace("passport", "").replace("पासपोर्ट", "")
+        if matches(text, OTHER):
+            return "outside"
+        if matches(
+            text, ["pan card", "aadhaar", "aadhar", "आधार", "voter id", "ration card"]
+        ):
+            return "unlisted"
+        if matches(
+            text,
+            [
+                "eligible",
+                "eligibility",
+                "deadline",
+                "deposit",
+                "fine",
+                "late fee",
+                "renewal",
+                "opening",
+                "hours",
+                "timing",
+                "समय",
+                "जुर्माना",
+                "last date",
+                "security money",
+                "age",
+                "age limit",
+                "age requirement",
+                "minimum age",
+                "resident",
+                "expiry",
+                "duration",
+                "कितनी उम्र",
+                "उम्र",
+                "आयु",
+                "umar",
+                "expiry date",
+                "kitne din",
+                "कितने दिन",
+            ],
+        ):
+            return "absent"
+        if matches(text, UNKNOWN) and not any(
+            r.key in ("fee", "photos") for r in p.retrieve(text)
+        ):
+            return "absent"
+        return ""
     if matches(x.text, OTHER):
         return "outside"
     if matches(x.text, PROOF):
@@ -340,7 +476,7 @@ def respond(c: Case, p: Pack, x: Turn, plan=None, engine="rules"):
     i = language(c)
     t = x.text.casefold().strip(" .!।")
     route = p.pathway
-    reason = guard(x)
+    reason = guard(x, p)
     policy = {
         "noise": (
             "I couldn’t hear that clearly. Please repeat or type your answer.",
@@ -363,23 +499,71 @@ def respond(c: Case, p: Pack, x: Turn, plan=None, engine="rules"):
         ),
     }
 
+    if i == 2:
+        for k, v in {
+            "noise": "Awaaz clear nahi thi. Dobara bolein ya type karein.",
+            "privacy": "Naam, number aur contact details hata kar poochhein.",
+            "refuse": "Main sirf taiyari mein help kar sakta hoon. Approval, eligibility decision ya submission nahi kar sakta.",
+            "outside": "Main sirf is service mein help kar sakta hoon — ",
+            "unlisted": absent(i),
+            "absent": absent(i),
+            "clarify": "Thoda aur batayein ya answer choose karein.",
+        }.items():
+            policy[k] = (*policy[k], v)
+
     def stop(code):
         answer = policy[code][i]
         refs = []
+        if p.meta.kind == "reference" and code in ("absent", "unlisted"):
+            answer += " " + localize(p.referral.explain, i)
+            refs = [p.referral.key]
         if code == "outside":
-            answer += route.name[i] + "."
+            answer += localize(route.name, i) + "."
             refs = [route.key]
         record(
-            c, p, ("Request", "अनुरोध")[i], answer, refs, code, engine=engine, ask=False
+            c,
+            p,
+            ("Request", "अनुरोध", "Sawaal")[i],
+            answer,
+            refs,
+            code,
+            engine=engine,
+            ask=False,
         )
 
     if reason:
         return stop(reason)
-    if plan and plan.intent == "unclear":
+    if plan and (plan.confidence < 0.65 or plan.intent == "unclear"):
         return stop("clarify")
     if plan and plan.intent in ("unsupported", "authority"):
         return stop("refuse" if plan.intent == "authority" else "outside")
     hits = p.retrieve(t)
+    current = (questions(c, p) or [None])[0]
+    direct = next(
+        (v for v, words in [("unsure", MAYBE), ("no", NO), ("yes", YES)] if t in words),
+        None,
+    )
+    implied = dialogue.implicit_topic(t, c, p, current)
+    if (
+        t.rstrip("?") in ("why", "kyun", "kyu", "क्यों", "explain", "samjhao")
+        and current
+        and c.history
+        and c.history[-1].decision != "explain"
+    ):
+        implied = p.rules[current]
+    if not hits and implied and not direct and not matches(t, DOCS):
+        hits = [implied]
+    if (
+        plan
+        and plan.intent == "journey"
+        and plan.evidence
+        and plan.evidence.casefold() in t
+        and plan.topic == route.key
+        and plan.confidence >= 0.85
+        and not hits
+    ):
+        hits = [route]
+
     if (
         plan
         and plan.topic in p.rules
@@ -388,15 +572,26 @@ def respond(c: Case, p: Pack, x: Turn, plan=None, engine="rules"):
         and plan.intent == "question"
     ):
         rule = p.rules[plan.topic]
-        if rule in hits and c.intent and not any(r.role == "conflict" for r in hits):
+        if (
+            (
+                rule in hits
+                or (
+                    not hits
+                    and plan.confidence >= 0.85
+                    and rule.key in (current, dialogue.focus(c))
+                )
+            )
+            and c.intent
+            and not any(r.role == "conflict" for r in hits)
+        ):
             hits = [rule]
     conflict = next((r for r in hits if r.role == "conflict"), None)
     if conflict:
         return record(
             c,
             p,
-            conflict.name[i],
-            conflict.explain[i] + " " + p.referral.explain[i],
+            localize(conflict.name, i),
+            localize(conflict.explain, i) + " " + localize(p.referral.explain, i),
             [conflict.key, p.referral.key],
             "conflict",
             engine=engine,
@@ -409,42 +604,104 @@ def respond(c: Case, p: Pack, x: Turn, plan=None, engine="rules"):
         ):
             return stop("clarify")
         if route not in hits:
+            if (p.meta.kind == "reference" and (hits or matches(t, DOCS))) or (
+                hits and all(r.role in ("info", "referral") for r in hits)
+            ):
+                rules = hits or [r for r in p.fields.values() if r.role == "required"]
+                return record(
+                    c,
+                    p,
+                    localize(route.name, i),
+                    " ".join(localize(r.explain, i) for r in rules),
+                    [r.key for r in rules],
+                    "explain",
+                    engine=engine,
+                    ask=False,
+                )
             return stop("outside")
-        c.intent = route.name[i]
+        c.intent = localize(route.name, i)
     first = not any(e.decision == "pathway" for e in c.history)
     fields = [r for r in hits if r.key in p.fields]
     query = (
-        matches(t, QUESTION + DOCS) or "?" in t or (plan and plan.intent == "question")
+        matches(t, QUESTION + DOCS)
+        or dialogue.asked_about(t)
+        or "?" in t
+        or (plan and plan.intent == "question")
     )
     items = {}
-    if not query:
+    if not query and not direct:
         for clause in re.split(r"[,.;।]|\b(?:and|but|aur|lekin)\b|और|लेकिन", t):
             found = [r for r in fields if matches(clause, r.aliases + r.negative)]
             for r in found:
                 items[r.key] = classify(clause, r) if len(found) == 1 else "unsure"
+        if (
+            implied
+            and implied in fields
+            and not items
+            and matches(
+                t,
+                NO
+                + MAYBE
+                + ["actually", "correction", "i have it", "mere paas hai", "मेरे पास है"],
+            )
+        ):
+            items[implied.key] = classify(t, implied)
+        if (
+            not items
+            and current
+            and matches(
+                t,
+                MAYBE
+                + ["only the original", "just one", "only one", "sirf ek", "सिर्फ एक"],
+            )
+        ):
+            items[current] = "unsure"
         if plan:
             for f in plan.findings:
                 if (
                     f.key in p.fields
                     and f.span
                     and f.span.casefold() in t
+                    and f.key in {current, *[r.key for r in fields]}
                     and f.key not in items
                 ):
                     items[f.key] = "unsure" if matches(t, MAYBE) else f.value
+    for k in items:
+        if dialogue.incomplete(t, k) and not matches(t, MAYBE):
+            items[k] = "no"
     if first:
         rules = (
-            [r for r in active(c, p) if r.role != "fact"] if matches(t, DOCS) else []
+            [r for r in active(c, p) if r.role != "fact"]
+            if matches(t, DOCS)
+            else [
+                r
+                for r in hits
+                if r.role in ("info", "referral") or (query and r in fields)
+            ]
         )
         changes = update(c, p, items)
         return record(
             c,
             p,
             c.intent,
-            " ".join([route.explain[i], *[r.explain[i] for r in rules]]),
+            " ".join(
+                [localize(route.explain, i), *[localize(r.explain, i) for r in rules]]
+            ),
             [route.key, *changes, *[r.key for r in rules]],
             "pathway",
             changes,
             engine,
+        )
+    if (
+        c.intent
+        and not direct
+        and not query
+        and not items
+        and not hits
+        and matches(t, ["repeat", "again", "phir se", "दोहराओ", "दोहराएँ"])
+    ):
+        return record(
+            c, p, ("Repeat", "दोहराएँ", "Repeat")[i], "", [], "repeat", engine=engine
         )
     if query or any(r.role in ("info", "referral") for r in hits):
         rules = [r for r in hits if r in active(c, p) or r.role in ("info", "referral")]
@@ -458,23 +715,28 @@ def respond(c: Case, p: Pack, x: Turn, plan=None, engine="rules"):
             rules = [p.rules[needed(c, p)[0]]]
         if not rules:
             return stop("absent")
-        answer = " ".join(r.explain[i] for r in rules)
+        missing_query = matches(t, NO + ["what if", "lost", "nahi hai", "नहीं है"])
+        answer = " ".join(localize(r.explain, i) for r in rules)
+        if missing_query:
+            if not rules[0].missing:
+                answer += " " + absent(i) + " " + localize(p.referral.explain, i)
+                rules.append(p.referral)
+            else:
+                answer += " " + localize(rules[0].missing, i)
         if plan and plan.style == "explain":
-            answer = ("In simple terms, ", "सरल शब्दों में, ")[i] + answer
+            answer = ("In simple terms, ", "सरल शब्दों में, ", "Simple words mein, ")[
+                i
+            ] + answer
         return record(
             c,
             p,
-            ("Requirements", "ज़रूरतें")[i],
+            ("Requirements", "ज़रूरतें", "Requirements")[i],
             answer,
             [r.key for r in rules],
             "explain",
             engine=engine,
         )
     keys = questions(c, p)
-    direct = next(
-        (v for v, words in [("unsure", MAYBE), ("no", NO), ("yes", YES)] if t in words),
-        None,
-    )
     if direct and keys and not c.final:
         return acknowledge(
             c, p, update(c, p, {keys[0]: direct}, True), "confirmed", engine
@@ -503,17 +765,17 @@ def view(c, p):
                 else "MISSING"
             )
         action = (
-            (r.missing[i] if r.missing else absent(i))
+            (localize(r.missing, i) if r.missing else localize(p.referral.explain, i))
             if status == "MISSING" and r.role != "optional"
             else ""
         )
         rows.append(
             {
                 "key": k,
-                "name": r.name[i],
+                "name": localize(r.name, i),
                 "role": r.role,
-                "condition": p.rules[r.when].name[i] if r.when else "",
-                "explanation": r.explain[i],
+                "condition": localize(p.rules[r.when].name, i) if r.when else "",
+                "explanation": localize(r.explain, i),
                 "action": action,
                 "status": status,
                 "value": value,
@@ -525,7 +787,7 @@ def view(c, p):
         rows.append(
             {
                 "key": "",
-                "name": ("Unlisted proof", "अन्य प्रमाण")[i],
+                "name": ("Unlisted proof", "अन्य प्रमाण", "Doosra proof")[i],
                 "role": "unlisted",
                 "condition": "",
                 "explanation": absent(i),
@@ -559,12 +821,20 @@ def view(c, p):
     action = (
         missing[0]["action"]
         if missing and p.rules[missing[0]["key"]].missing
-        else p.referral.explain[i]
+        else localize(p.referral.explain, i)
     )
     summary = (
-        ("Referral for missing documents", "दस्तावेज़ की कमी पर सहायता")[i]
+        (
+            "Referral for missing documents",
+            "दस्तावेज़ की कमी पर सहायता",
+            "Missing documents ke liye help",
+        )[i]
         if missing
-        else ("Mock preparation summary", "तैयारी का नमूना सारांश")[i]
+        else (
+            "Mock preparation summary" if p.demo else "Preparation summary",
+            "तैयारी का नमूना सारांश" if p.demo else "तैयारी का सारांश",
+            "Taiyari ka summary",
+        )[i]
     )
     return dict(
         **c.model_dump(),
@@ -593,7 +863,7 @@ def finish(c, p, order, engine):
     record(
         c,
         p,
-        ("Create case file", "फ़ाइल बनाएँ")[language(c)],
+        ("Create case file", "फ़ाइल बनाएँ", "File banayein")[language(c)],
         data["summary"] + ". " + data["action"],
         [p.referral.key, *order],
         "final",
@@ -607,11 +877,11 @@ def export(c, p):
     data = view(c, p)
     lines = [
         "# VoiceBrain Citizen · " + data["summary"],
-        "**FICTIONAL DEMO**" if p.demo else "Preparation only",
+        "**FICTIONAL DEMO**" if p.demo else "Preparation only · " + p.meta.kind,
         NOTICE,
         "## Stated need and pathway",
         c.intent + f" [{p.pathway.key}]",
-        p.pathway.explain[language(c)],
+        localize(p.pathway.explain, language(c)),
         "## Review",
         "Missing required answers — " + (", ".join(data["unknown"]) or "none"),
         "## Personalized checklist",
@@ -631,7 +901,7 @@ def export(c, p):
         [
             "## Next action",
             data["action"],
-            p.referral.explain[language(c)],
+            localize(p.referral.explain, language(c)),
             "## Uncertainties",
         ]
     )
@@ -647,8 +917,19 @@ def export(c, p):
         for ref in refs:
             lines.extend(
                 [
-                    f"[{k}] {ref['title']} v{ref['version']} · p. {ref['page']} · {ref['section']}",
+                    f"[{k}] {ref['title']} v{ref['version']} · {('p. ' + str(ref['page'])) if ref['page'] else 'web'} · {ref['section']}",
                     "> " + ref["text"],
+                    f"{ref['authority']} · {ref['status']} · {ref['published'] or 'publication date unknown'}",
+                    ref["url"] or "Synthetic fixture",
+                    "SHA-256 · " + ref["sha256"],
                 ]
             )
-    return "\n\n".join(line for line in lines if line) + "\n"
+
+    def safe(line):
+        return re.sub(
+            r"([\[\]!*_\\|~`])",
+            r"\\\1",
+            html.escape(" ".join(line.split()), quote=False),
+        )
+
+    return "\n\n".join(safe(line) for line in lines if line) + "\n"

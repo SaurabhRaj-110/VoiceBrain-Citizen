@@ -1,4 +1,4 @@
-# Only send application source and fictional fixtures to the builder.
+# Only send application source and shipped sources to the builder.
 **
 !Dockerfile
 !requirements.txt
@@ -12,10 +12,14 @@
 !frontend/vite.config.ts
 !frontend/src/
 !frontend/src/*.ts
+!frontend/src/pcm.js
 !frontend/src/*.tsx
 !frontend/src/*.css
 !data/
 !data/test_fixtures/
+!data/prayagraj/
+!data/prayagraj/*.txt
+!data/prayagraj/manifest.json
 !data/test_fixtures/manifest.json
 !data/test_fixtures/guide.txt
 !data/test_fixtures/bulletin.txt
