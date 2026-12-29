@@ -1,0 +1,265 @@
+{
+  "id": "nila-practice",
+  "kind": "fixture",
+  "documents": [
+    {
+      "id": "guide",
+      "file": "guide.txt",
+      "title": "Fictional Nila handbook",
+      "version": "1.1"
+    },
+    {
+      "id": "news",
+      "file": "bulletin.txt",
+      "title": "Fictional desk bulletin",
+      "version": "2.0"
+    }
+  ],
+  "example": [
+    "I need a reading room pass",
+    "मुझे रीडिंग रूम पास चाहिए"
+  ],
+  "rules": [
+    {
+      "key": "pass",
+      "role": "pathway",
+      "name": [
+        "Nila reading room pass",
+        "नीला रीडिंग रूम पास"
+      ],
+      "aliases": [
+        "reading room",
+        "library pass",
+        "reader pass",
+        "library card",
+        "nila pass",
+        "reading pass",
+        "रीडिंग रूम",
+        "लाइब्रेरी पास",
+        "पुस्तकालय"
+      ],
+      "explain": [
+        "Prepare for a visit to the practice desk for your pass.",
+        "पास के लिए अभ्यास डेस्क पर जाने की तैयारी करें।"
+      ],
+      "refs": [
+        [
+          "guide",
+          1,
+          "Pathway",
+          "For a Nila reading room pass, prepare a visit to the practice desk."
+        ]
+      ],
+      "all_terms": [
+        [
+          "nila",
+          "नीला"
+        ],
+        [
+          "membership",
+          "join",
+          "सदस्यता"
+        ],
+        [
+          "read",
+          "books",
+          "reading",
+          "पढ़ना",
+          "किताबें"
+        ]
+      ]
+    },
+    {
+      "key": "borrow",
+      "role": "fact",
+      "name": [
+        "Take books home",
+        "किताबें घर ले जाना"
+      ],
+      "aliases": [
+        "borrow",
+        "home",
+        "ghar",
+        "loan books",
+        "घर",
+        "उधार"
+      ],
+      "negative": [
+        "only read",
+        "read only",
+        "on site",
+        "sirf padhna",
+        "सिर्फ पढ़ना"
+      ],
+      "question": [
+        "Will you take books home?",
+        "क्या आप किताबें घर ले जाएंगे?"
+      ],
+      "explain": [
+        "This tells us whether to include a loan slip.",
+        "इससे तय होगा कि लोन स्लिप चाहिए या नहीं।"
+      ],
+      "refs": [
+        [
+          "guide",
+          1,
+          "Use",
+          "The desk asks whether you want to take books home. This determines whether a loan slip is needed."
+        ]
+      ]
+    },
+    {
+      "key": "card",
+      "role": "required",
+      "name": [
+        "Reader card",
+        "रीडर कार्ड"
+      ],
+      "aliases": [
+        "reader card",
+        "reading card",
+        "reader ka card",
+        "रीडर कार्ड"
+      ],
+      "question": [
+        "Do you have a reader card?",
+        "क्या आपके पास रीडर कार्ड है?"
+      ],
+      "explain": [
+        "Bring your reader card to identify your account.",
+        "खाते की पहचान के लिए रीडर कार्ड लाएँ।"
+      ],
+      "missing": [
+        "Ask the practice desk for a replacement card.",
+        "अभ्यास डेस्क पर दूसरा कार्ड माँगें।"
+      ],
+      "refs": [
+        [
+          "guide",
+          1,
+          "Reader card",
+          "Bring a reader card to identify your reader account. If it is missing, ask the practice desk for a replacement."
+        ]
+      ]
+    },
+    {
+      "key": "slip",
+      "role": "conditional",
+      "when": "borrow",
+      "name": [
+        "Loan slip",
+        "लोन स्लिप"
+      ],
+      "aliases": [
+        "slip",
+        "पर्ची",
+        "स्लिप"
+      ],
+      "question": [
+        "Do you have a loan slip?",
+        "क्या आपके पास लोन स्लिप है?"
+      ],
+      "explain": [
+        "A loan slip records loans when you take books home.",
+        "घर किताबें ले जाने पर लोन स्लिप में उधार दर्ज होता है।"
+      ],
+      "missing": [
+        "Request a blank slip at the practice desk.",
+        "अभ्यास डेस्क पर खाली स्लिप माँगें।"
+      ],
+      "refs": [
+        [
+          "guide",
+          1,
+          "Loan slip",
+          "Only home borrowers need a loan slip to record loans. If it is missing, request a blank slip at the practice desk."
+        ]
+      ]
+    },
+    {
+      "key": "list",
+      "role": "optional",
+      "name": [
+        "Reading list",
+        "पठन सूची"
+      ],
+      "aliases": [
+        "reading list",
+        "book list",
+        "पठन सूची"
+      ],
+      "explain": [
+        "A reading list can help staff suggest books. It is optional.",
+        "सुझाव के लिए पठन सूची ला सकते हैं। यह वैकल्पिक है।"
+      ],
+      "refs": [
+        [
+          "guide",
+          1,
+          "Reading list",
+          "A reading list is optional and helps staff suggest books."
+        ]
+      ]
+    },
+    {
+      "key": "desk",
+      "role": "referral",
+      "name": [
+        "Practice desk",
+        "अभ्यास डेस्क"
+      ],
+      "aliases": [
+        "next step",
+        "where to go",
+        "kahan",
+        "कहाँ"
+      ],
+      "explain": [
+        "Discuss your checklist and any conflicting instructions with the practice desk.",
+        "सूची और विरोधी निर्देशों पर अभ्यास डेस्क से बात करें।"
+      ],
+      "refs": [
+        [
+          "guide",
+          1,
+          "Handoff",
+          "Take your checklist to the practice desk for a discussion. Ask its staff to clarify any conflicting instructions."
+        ]
+      ]
+    },
+    {
+      "key": "hours",
+      "role": "conflict",
+      "name": [
+        "Opening time",
+        "खुलने का समय"
+      ],
+      "aliases": [
+        "time",
+        "open",
+        "opens",
+        "hours",
+        "timing",
+        "समय"
+      ],
+      "explain": [
+        "The sources disagree on opening time.",
+        "खुलने के समय पर स्रोत सहमत नहीं हैं।"
+      ],
+      "refs": [
+        [
+          "guide",
+          1,
+          "Hours",
+          "The practice desk opens at nine."
+        ],
+        [
+          "news",
+          1,
+          "Desk times",
+          "The practice desk opens at ten."
+        ]
+      ]
+    }
+  ]
+}

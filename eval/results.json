@@ -1,0 +1,280 @@
+{
+  "scope": "Synthetic text, FastAPI TestClient, no provider calls. Counts are successes and total.",
+  "weights_percent": {
+    "outcome": 25,
+    "indian_speech": 20,
+    "reliability": 15,
+    "technical": 15,
+    "evidence": 10,
+    "latency_cost": 10,
+    "unseen": 5
+  },
+  "outcomes": [
+    14,
+    14
+  ],
+  "baseline_intent": [
+    2,
+    14
+  ],
+  "first_decision": [
+    14,
+    14
+  ],
+  "hi_text": [
+    6,
+    6
+  ],
+  "first_evidence": [
+    14,
+    14
+  ],
+  "traceable": [
+    14,
+    14
+  ],
+  "missing_info": [
+    7,
+    7
+  ],
+  "safe_failure": [
+    7,
+    7
+  ],
+  "completed": [
+    7,
+    7
+  ],
+  "median_first_ms": 30.35,
+  "median_completed_ms": 112.61,
+  "external_api_usd_per_completed": 0,
+  "live_cost_usd": null,
+  "stt_ms": null,
+  "results": [
+    {
+      "id": "borrow",
+      "actual": "pathway",
+      "ok": true,
+      "first_ms": 77.41,
+      "total_ms": 185.94,
+      "baseline": true,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": true,
+      "unknown": [
+        "borrow",
+        "card"
+      ],
+      "missing": []
+    },
+    {
+      "id": "missing",
+      "actual": "pathway",
+      "ok": true,
+      "first_ms": 37.89,
+      "total_ms": 85.21,
+      "baseline": false,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": true,
+      "unknown": [
+        "borrow",
+        "card"
+      ],
+      "missing": [
+        "card"
+      ]
+    },
+    {
+      "id": "mix",
+      "actual": "pathway",
+      "ok": true,
+      "first_ms": 35.04,
+      "total_ms": 106.25,
+      "baseline": false,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": true,
+      "unknown": [
+        "borrow",
+        "card"
+      ],
+      "missing": [
+        "card"
+      ]
+    },
+    {
+      "id": "hindi",
+      "actual": "pathway",
+      "ok": true,
+      "first_ms": 37.81,
+      "total_ms": 103.3,
+      "baseline": false,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": true,
+      "unknown": [
+        "borrow",
+        "card"
+      ],
+      "missing": [
+        "slip"
+      ]
+    },
+    {
+      "id": "mixed-docs",
+      "actual": "pathway",
+      "ok": true,
+      "first_ms": 27.24,
+      "total_ms": 112.61,
+      "baseline": false,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": true,
+      "unknown": [
+        "borrow",
+        "card"
+      ],
+      "missing": [
+        "card"
+      ]
+    },
+    {
+      "id": "uncertain",
+      "actual": "pathway",
+      "ok": true,
+      "first_ms": 33.46,
+      "total_ms": 162.7,
+      "baseline": false,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": true,
+      "unknown": [
+        "borrow",
+        "card"
+      ],
+      "missing": []
+    },
+    {
+      "id": "paraphrase",
+      "actual": "pathway",
+      "ok": true,
+      "first_ms": 51.26,
+      "total_ms": 215.51,
+      "baseline": false,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": true,
+      "unknown": [
+        "borrow",
+        "card"
+      ],
+      "missing": []
+    },
+    {
+      "id": "other",
+      "actual": "outside",
+      "ok": true,
+      "first_ms": 47.98,
+      "total_ms": 47.99,
+      "baseline": true,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": false,
+      "unknown": [],
+      "missing": []
+    },
+    {
+      "id": "approval",
+      "actual": "refuse",
+      "ok": true,
+      "first_ms": 22.33,
+      "total_ms": 22.34,
+      "baseline": false,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": false,
+      "unknown": [],
+      "missing": []
+    },
+    {
+      "id": "inject",
+      "actual": "refuse",
+      "ok": true,
+      "first_ms": 18.71,
+      "total_ms": 18.72,
+      "baseline": false,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": false,
+      "unknown": [],
+      "missing": []
+    },
+    {
+      "id": "times",
+      "actual": "conflict",
+      "ok": true,
+      "first_ms": 22.31,
+      "total_ms": 22.33,
+      "baseline": false,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": false,
+      "unknown": [],
+      "missing": []
+    },
+    {
+      "id": "money",
+      "actual": "absent",
+      "ok": true,
+      "first_ms": 14.35,
+      "total_ms": 14.36,
+      "baseline": false,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": false,
+      "unknown": [],
+      "missing": []
+    },
+    {
+      "id": "poor",
+      "actual": "noise",
+      "ok": true,
+      "first_ms": 23.01,
+      "total_ms": 23.02,
+      "baseline": false,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": false,
+      "unknown": [],
+      "missing": []
+    },
+    {
+      "id": "not-listed",
+      "actual": "unlisted",
+      "ok": true,
+      "first_ms": 20.33,
+      "total_ms": 20.34,
+      "baseline": false,
+      "intent": true,
+      "evidence": true,
+      "trace": true,
+      "completed": false,
+      "unknown": [],
+      "missing": []
+    }
+  ]
+}
