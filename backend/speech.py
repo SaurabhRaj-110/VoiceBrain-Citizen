@@ -23,6 +23,32 @@ class Speech(Model):
     rate: int | None = Field(None, ge=8000, le=48000)
 
 
+async def connected(ws, operation, input_complete=None):
+    """Cancel pending cloud work when the client abandons a completed upload."""
+
+    async def watch():
+        if input_complete is not None:
+            await input_complete.wait()
+        message = await ws.receive()
+        if message["type"] == "websocket.disconnect":
+            raise WebSocketDisconnect()
+        raise InvalidAudio(1008)
+
+    worker = asyncio.create_task(operation)
+    monitor = asyncio.create_task(watch())
+    try:
+        done, _ = await asyncio.wait(
+            (worker, monitor), return_when=asyncio.FIRST_COMPLETED
+        )
+        if monitor in done:
+            await monitor
+        return await worker
+    finally:
+        worker.cancel()
+        monitor.cancel()
+        await asyncio.gather(worker, monitor, return_exceptions=True)
+
+
 def install(app, settings, store, origins, limits, stt: Recognizer, tts: Speaker):
     @app.websocket("/api/speech")
     async def speech(ws: WebSocket):
@@ -55,6 +81,8 @@ def install(app, settings, store, origins, limits, stt: Recognizer, tts: Speaker
                     if settings.stt == "scribe" and x.rate != 16000:
                         return await ws.close(1008)
 
+                    input_complete = asyncio.Event()
+
                     async def frames():
                         total = 0
                         check = time.monotonic() + 1
@@ -74,6 +102,7 @@ def install(app, settings, store, origins, limits, stt: Recognizer, tts: Speaker
                         if not total:
                             raise InvalidAudio(1003)
                         await authorize()
+                        input_complete.set()
 
                     async def partial(text):
                         await ws.send_json({"partial": True, "text": text})
@@ -82,12 +111,18 @@ def install(app, settings, store, origins, limits, stt: Recognizer, tts: Speaker
                         return await ws.close(1013)
                     metrics.current.set({})
                     if settings.stt == "scribe":
-                        result = await stt.recognize(frames(), c.language, partial)
+                        result = await connected(
+                            ws,
+                            stt.recognize(frames(), c.language, partial),
+                            input_complete,
+                        )
                     else:
                         data = bytearray()
                         async for part in frames():
                             data.extend(part)
-                        result = await stt.transcribe(bytes(data), x.rate, c.language)
+                        result = await connected(
+                            ws, stt.transcribe(bytes(data), x.rate, c.language)
+                        )
                     await authorize()
                     usage = metrics.current.get()
                     await ws.send_json(
@@ -116,18 +151,7 @@ def install(app, settings, store, origins, limits, stt: Recognizer, tts: Speaker
                                 deadline = time.monotonic() + 1
                             await ws.send_bytes(part)
 
-                    async with asyncio.TaskGroup() as group:
-                        tasks = [
-                            group.create_task(play()),
-                            group.create_task(ws.receive()),
-                        ]
-                        _, pending = await asyncio.wait(
-                            tasks, return_when=asyncio.FIRST_COMPLETED
-                        )
-                        for task in pending:
-                            task.cancel()
-                    if not tasks[1].cancelled():
-                        return
+                    await connected(ws, play())
                 else:
                     return await ws.close(1008)
                 await ws.close()

@@ -55,3 +55,30 @@ def test_scribe_before_end(tmp_path):
         assert "language_code" not in connect.await_args.args[0]
         conn.close.assert_awaited_once()
         assert t.get("/api/cases/" + c["id"]).json()["revision"] == 0
+
+
+def test_abandoned_final_result_cancels_worker():
+    import asyncio
+    import pytest
+    from fastapi import WebSocketDisconnect
+    from backend.speech import connected
+
+    async def scenario():
+        canceled = asyncio.Event()
+        end = asyncio.Event()
+
+        async def waiting():
+            try:
+                end.set()
+                await asyncio.Event().wait()
+            finally:
+                canceled.set()
+
+        socket = SimpleNamespace(
+            receive=AsyncMock(return_value={"type": "websocket.disconnect"})
+        )
+        with pytest.raises(WebSocketDisconnect):
+            await asyncio.wait_for(connected(socket, waiting(), end), 2)
+        assert canceled.is_set()
+
+    asyncio.run(scenario())

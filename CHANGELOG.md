@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.0 · 2026-12-30
+
+- Preserved the 2.0 service structure and recorded a clean 44-test baseline before changes.
+- Added opt-in Scribe v2 Realtime with bounded interim drafts, silence termination, manual commit, cancellation after disconnect, clear batch labeling and interruption cleanup. Drafts still require Send.
+- Added speaker-disjoint Hindi, Hinglish and Indian English study scoring for WER, CER, intent, entities, code switches, ambiguity and completion. Added numeric timing events, cohort-separated percentiles and invoice-based cost aggregation.
+- Bound independent approval to exact localized claim units, conditions and original excerpts. Changed pilot data now requires source rechecking. The organiser service remains disabled.
+- Added short corrections, contradiction handling, repeated Hindi and Hinglish explanations and invalidation of obsolete summaries. Expanded Markdown and added Word case files. Separated synthetic supporting examples from unverified public uploads.
+- Added password rotation with session revocation, hosted TLS enforcement, call budgets and resource caps. Upgraded Pillow and pypdf after the dependency audit. Added python-docx for the native report.
+- Preserved the layout while improving live drafts, keyboard controls, confirmation labels, clarification states, source inspection and OCR warnings.
+- Added Linux and Windows verification, isolated browser startup, strict headed DOCX saving and container checks. See [the verification report](docs/verification.md) for observed results and unmeasured outcomes.
+
 ## 2.0.0 · 2026-12-29
 
 ### Changes for operators

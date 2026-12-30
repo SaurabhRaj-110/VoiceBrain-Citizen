@@ -1,6 +1,6 @@
-# Verification report · 2026-12-29
+# Verification report · Citizen 3.0 · 2026-12-30
 
-**Evidence level** — development tests and synthetic scripts on Linux. No independent recordings, approved journey, provider billing records or human evaluation were supplied. No live model calls were made during these tests.
+**Evidence level** — development tests and synthetic scripts on Linux and Windows. No independent recordings, approved journey, provider billing records or human evaluation were supplied. No live model calls were made during these tests.
 
 ## Reproduce
 
@@ -16,14 +16,24 @@ python -m pip install playwright==1.62.0
 python -m playwright install chromium
 ```
 
-With a running local server at http://127.0.0.1:8000 and the production UI bundle, run `python tests/browser_reference.py` using the default service. Stop it, set SERVICE=fixture on the server, restart and run `python tests/browser.py`. Use LIVE_AI=false, guest access, local HTTP cookies and a blank pack pin. The optional CHROMIUM environment variable selects a browser executable. The fixture script saves local screenshots in var/screens. The pilot script creates a throwaway account. Remove the disposable test database afterwards.
+With port 8000 free, run `python tests/run_browser.py`. The runner starts both services sequentially with temporary databases and custom cloud providers disabled. Set VERIFY_DOWNLOAD=1 on a desktop or run `VERIFY_DOWNLOAD=1 xvfb-run -a python tests/run_browser.py` on Linux with Xvfb to require a saved and readable Word file. CHROMIUM optionally selects an installed executable. Install Tesseract with eng and hin, the Noto Devanagari and DejaVu fonts and a Pillow build with RAQM for the mixed OCR check. Inspect skip reasons with `python -m pytest -q -rs`.
 
-## Observed results
+## Release evidence
 
-- The unchanged baseline passed 24 tests. The upgraded suite passed 44 tests with no skips. Tests cover sessions, expired data, owner isolation, competing edits, legacy rows, socket validation, consent revocation, guarded plans, citation checks, text PDFs, OCR on a generated English image and scanned PDF, exports and speech metric arithmetic.
-- A clean npm install, TypeScript check and Vite production build passed with Node 24. The default pilot loaded without horizontal overflow at widths 360, 390, 768 and 1440 CSS pixels. Browser scenarios exercised mobile and desktop layouts, partial drafts, sign-in and resume, markup rendered as text, permission failure, a simulated microphone, real AudioWorklet buffers, interrupted playback and edited transcripts. Recognition and cloud transport were simulated. No physical device, screen reader or native Hindi OCR quality assessment was performed.
-- The browser emitted the correct Markdown download filename. The authenticated HTTP response contained the expected missing item and source data. Headless Chromium 138 and 158 canceled native disk saving in this environment. A standalone data-URL text download also canceled. Verify the final saved file on a desktop browser before rollout.
-- Dependency resolution succeeded for Python 3.12 on Windows x86-64. Windows execution and the Docker image build were not exercised here.
+| Area | Observed outcome |
+| --- | --- |
+| A · Preserved | Original 44 tests and 14 synthetic Nila outcomes, FastAPI and React architecture, SQLite revisions, Gemini batch, browser speech, ElevenLabs playback, Markdown export |
+| B · Implemented | Scribe partials, silence detection, manual stop and interruption, claim gate, correction handling, separate document types, Word export, hosted policy, call limits and timing |
+| C · Automation | [First 3.0 run](https://github.com/SaurabhRaj-110/VoiceBrain-Citizen/actions/runs/52695021589) passed on both operating systems. Ubuntu passed 60 tests. Windows passed 57 and skipped three tests requiring OCR or Hindi fonts. Both ran npm ci, TypeScript, Vite, both evaluators and the browser journeys. The suite subsequently added an abandoned-transcription cancellation test. [Current run history](https://github.com/SaurabhRaj-110/VoiceBrain-Citizen/actions/workflows/verify.yml) records later revisions. |
+| D · Mocked providers | Gemini WAV and structured output, timeout fallback, partial Scribe before end-of-turn, final commit, split ElevenLabs frames and browser capture via fake device. No field inference follows from these tests. |
+| E · Live providers | No billable tests performed |
+| F · Independent speech | Pending consented recordings and held-out speakers. [Protocol and report form](speech.md) |
+| G · Independent evidence | Pending approved originals and bilingual review. [Annotation protocol](evidence.md) |
+| H · Real latency and cost | Unmeasured. See [instrumentation and billing](performance.md) |
+| I · Security | Internal session, owner, revocation, budget, validation and dependency checks. One remaining Pillow advisory. [Security report](security.md) |
+| J · Organiser | Official journey, approved versions, reproduction permission, current source verification and independent reviewers outstanding |
+
+The first Linux job built the image and used desktop Chromium in a virtual display to save a DOCX, reopen its ZIP container and find the expected address proof, missing status and library URL in the document XML. Both hosted runners saved the Markdown file. The restricted local environment canceled native disk saves. The hosted desktop result independently verifies that step. Browser checks include 360, 390, 768 and 1440 CSS pixel widths, keyboard activation, session resume, interruption, text fallback and an editable transcript. Accessibility checks with real assistive technology, hardware microphone quality and OCR accuracy on field documents remain outstanding. Generated Hindi and English samples test extraction only.
 
 ## Text evaluation
 
@@ -45,7 +55,7 @@ With a running local server at http://127.0.0.1:8000 and the production UI bundl
 
 The h12 paraphrase “public lending centre” failed to start the library journey. In h2 the expected address excerpt appears when address proof is discussed. The selected final turn references photos. The strict metric retains that miss. The additional conversation metric measures coverage separately. Neither text matching nor a refusal label establishes claim entailment or freedom from hallucination. Have independent reviewers annotate each claim against the full original text and record unsupported claims per factual claim.
 
-Local turn latency in that run was 25.91 ms p50 and 80.26 ms p95, nearest rank, measured around the TestClient turn call. It excludes microphone capture, provider time, real network, rendering and playback. The two evaluators time different operations. Reruns overwrite the JSON outputs and timings will vary.
+Local turn latency in that run was 18.98 ms p50 and 37.2 ms p95, nearest rank, measured around the TestClient turn call. It excludes microphone capture, provider time, real network, rendering and playback. The two evaluators time different operations. Reruns overwrite the JSON outputs and timings will vary.
 
 ## Independent speech and cost protocol
 
@@ -53,6 +63,4 @@ Collect permissioned, anonymized Hindi, Hinglish and English utterances across r
 
 For the original development prompts, `python -m eval.evaluate --live-wav var/audio` sends matching case-ID WAV files to Gemini when configured. Use only authorized mono PCM16 recordings of at most 30 seconds. This opt-in command can incur charges and reports first-turn exact matches, latency and uncertainty.
 
-For independent runs save one JSON object per attempted journey in private var/observations.jsonl. Supply language (hi, hi-en or en), condition (quiet or noise), anonymized accent_group, reference and transcript strings for the opening turn, latency_ms from end of speech to final draft, completed boolean and optional billed_usd for the whole attempt from actual provider records. An empty transcript represents recognition failure. Never enter a guessed price.
-
-Run `python -m eval.speech var/observations.jsonl`. The scorer normalizes Unicode NFC, case and punctuation, then sums word edit distance over reference word counts. It reports language and noise slices, accent-group coverage, median latency and billed cost divided by successful completions, including spend on failed attempts. Missing billing data or zero completions leave the per-completion figure null. Review small groups for disclosure risks. Live WER, provider cost, voice quality, time to first audio and production latency remain unmeasured.
+Follow the [speech protocol](speech.md) for consent, speaker codes, annotations and split isolation. The [performance evaluator](performance.md) separately summarizes synthetic, mocked and live timing observations. Word error, code-switch fidelity, live billing and provider latency cannot be inferred from these scripted text outcomes.

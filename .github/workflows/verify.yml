@@ -45,3 +45,11 @@ jobs:
           python tests/run_browser.py
       - if: runner.os == 'Linux'
         run: docker build -t voicebrain-citizen:3 .
+      - if: runner.os == 'Linux'
+        name: Check container readiness and frontend
+        run: |
+          container=$(docker run -d -p 127.0.0.1:8100:8000 voicebrain-citizen:3)
+          trap 'docker rm -f "$container"' EXIT
+          curl --retry-connrefused --retry 8 --retry-delay 2 -fsS http://127.0.0.1:8100/ready | grep -F '"status":"ready"'
+          curl -fsS http://127.0.0.1:8100/ | grep -F 'id="root"'
+          docker exec "$container" tesseract --list-langs | grep -Fx hin

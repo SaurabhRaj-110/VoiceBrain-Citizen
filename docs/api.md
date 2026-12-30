@@ -9,6 +9,7 @@ Use the same origin and keep cookies. Send application/json on POST except raw d
 | GET | /api/session | username and guest flags, even when signed out |
 | POST | /api/auth/guest | Empty object. Creates a guest session if permitted |
 | POST | /api/auth/register, /api/auth/login | username with 3–40 ASCII letters, digits, hyphens or underscores and password of 15–128 characters. Sets vb_session |
+| POST | /api/auth/password | current and replacement, 15–128 characters. Change password and revoke all sessions, 204 |
 | DELETE | /api/session | Revokes current token and clears cookie, 204 |
 | GET | /api/cases | Latest 30 visible cases for this owner and pack |
 | POST | /api/cases | Optional language en, hi or hi-en and consent boolean, defaults en and false. Returns 201 with case |
@@ -17,10 +18,11 @@ Use the same origin and keep cookies. Send application/json on POST except raw d
 | POST | /api/cases/{id}/change | revision, field and value yes, no or unsure |
 | POST | /api/cases/{id}/preferences | revision, language and consent |
 | POST | /api/cases/{id}/review | revision. Finalize a fully answered case |
+| GET | /api/cases/{id}/export.docx | Reviewed Office Open XML case file |
 | GET | /api/cases/{id}/export | Download text/markdown after review |
-| POST | /api/document | Raw PDF, PNG, JPEG, UTF-8 text or JSON document. Returns unverified pages, OCR flags, previews, topics and SHA-256 |
+| POST | /api/document?purpose=public | Raw PDF, PNG, JPEG, UTF-8 text or JSON document. Optional purpose supporting for synthetic supporting samples. Both return unverified pages, needs_review and OCR flags, previews, topics and SHA-256 |
 
-Case mutations return a new snapshot including revision, stage, current question key, values, pending, history, rows, unknown, final and sources keyed by rule. Use the returned revision on the next write. Expect 401 on expiry, 404 on hidden or unknown cases, 409 on stale versions or incomplete review, 413 on oversize input, 415 on unsupported types, 422 on invalid fields, 429 on throttling and 503 on storage errors.
+Turn responses include ephemeral numeric metrics described in [performance](performance.md). Case mutations return a new snapshot including revision, stage, current question key, values, pending, history, rows, unknown, final and sources keyed by rule. Use the returned revision on the next write. Expect 401 on expiry, 404 on hidden or unknown cases, 409 on stale versions or incomplete review, 413 on oversize input, 415 on unsupported types, 422 on invalid fields, 429 on throttling and 503 on storage errors.
 
 Structured document example
 
