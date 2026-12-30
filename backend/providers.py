@@ -1,8 +1,10 @@
 import asyncio
+import base64
 import io
 import json
 import wave
 
+from . import metrics
 from .models import Outline, Plan, Transcript
 
 
@@ -15,7 +17,7 @@ class Providers:
             self.google = genai.Client(
                 api_key=settings.gemini_api_key.get_secret_value()
             ).aio
-        if settings.tts == "elevenlabs":
+        if settings.tts == "elevenlabs" or settings.stt == "scribe":
             import httpx
             from elevenlabs.client import AsyncElevenLabs
 
@@ -28,7 +30,7 @@ class Providers:
     async def close(self):
         if self.s.ai:
             await self.google.aclose()
-        if self.s.tts == "elevenlabs":
+        if hasattr(self, "http"):
             await self.http.aclose()
 
     async def generate(self, contents, schema):
@@ -45,6 +47,10 @@ class Providers:
                 ),
             ),
             15,
+        )
+        metrics.add(
+            "gemini_tokens",
+            getattr(getattr(answer, "usage_metadata", None), "total_token_count", None),
         )
         return schema.model_validate_json(answer.text)
 
@@ -113,3 +119,68 @@ class Providers:
         ):
             if frame:
                 yield frame
+
+    async def recognize(self, frames, lang, partial):
+        """One manual Scribe commit per turn. Only the latest draft must be retained."""
+        from elevenlabs.realtime import AudioFormat, CommitStrategy, RealtimeEvents
+
+        options = dict(
+            model_id="scribe_v2_realtime",
+            audio_format=AudioFormat.PCM_16000,
+            sample_rate=16000,
+            commit_strategy=CommitStrategy.MANUAL,
+            session_resume=False,
+        )
+        if lang != "hi-en":
+            options["language_code"] = lang
+        connection = await self.eleven.speech_to_text.realtime.connect(options)
+        updates = asyncio.Queue(maxsize=1)
+        ended = False
+
+        def emit(kind, data):
+            nonlocal ended
+            if ended:
+                return
+            ended = kind != "partial"
+            if updates.full():
+                updates.get_nowait()
+            updates.put_nowait((kind, data.get("text", "")))
+
+        connection.on(RealtimeEvents.PARTIAL_TRANSCRIPT, lambda d: emit("partial", d))
+        connection.on(RealtimeEvents.COMMITTED_TRANSCRIPT, lambda d: emit("final", d))
+        connection.on(RealtimeEvents.ERROR, lambda *_: emit("error", {}))
+        connection.on(RealtimeEvents.CLOSE, lambda *_: emit("error", {}))
+
+        async def feed():
+            async for pcm in frames:
+                await connection.send(
+                    {"audio_base_64": base64.b64encode(pcm).decode("ascii")}
+                )
+            await connection.commit()
+
+        async def read():
+            while True:
+                kind, text = await updates.get()
+                if kind == "error":
+                    raise ConnectionError("Transcription ended early")
+                if kind == "final":
+                    return Transcript(text=text, unclear=not text.strip())
+                if text:
+                    await partial(text[:500])
+
+        sender = asyncio.create_task(feed())
+        receiver = asyncio.create_task(read())
+        try:
+            _, pending = await asyncio.wait(
+                [sender, receiver], return_when=asyncio.FIRST_COMPLETED
+            )
+            if sender in pending:
+                receiver.result()
+                raise ConnectionError("Premature commit")
+            await sender
+            return await asyncio.wait_for(receiver, 12)
+        finally:
+            sender.cancel()
+            receiver.cancel()
+            await asyncio.gather(sender, receiver, return_exceptions=True)
+            await connection.close()

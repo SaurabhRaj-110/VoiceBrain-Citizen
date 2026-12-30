@@ -5,8 +5,9 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import median
 from typing import Literal
-from unicodedata import normalize, category
-from pydantic import BaseModel, Field, ConfigDict
+from unicodedata import category, normalize
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Observation(BaseModel):
@@ -21,6 +22,30 @@ class Observation(BaseModel):
     latency_ms: float = Field(ge=0)
     billed_usd: float | None = Field(None, ge=0)
     completed: bool
+    speaker: str | None = Field(None, pattern=r"^[a-z0-9_-]{3,40}$")
+    split: Literal["development", "final"] = "development"
+    consent: bool = False
+    speed: Literal["slow", "normal", "fast"] = "normal"
+    phenomena: set[
+        Literal[
+            "correction",
+            "ambiguous",
+            "numbers",
+            "dates",
+            "names",
+            "places",
+            "documents",
+            "switch",
+        ]
+    ] = set()
+    expected_intent: str | None = None
+    predicted_intent: str | None = None
+    expected_entities: dict[str, str] | None = None
+    predicted_entities: dict[str, str] | None = None
+    switch_preserved: bool | None = None
+    expected_unclear: bool | None = None
+    detected_unclear: bool | None = None
+    clarified: bool | None = None
 
 
 def words(text):
@@ -39,14 +64,53 @@ def distance(a, b):
     return row[-1]
 
 
+def evaluate(records):
+    records = list(records)
+    speakers = {}
+    for row in records:
+        if not row.consent or not row.speaker:
+            raise ValueError("Permission and anonymous speaker code required")
+        if speakers.setdefault(row.speaker, row.split) != row.split:
+            raise ValueError("Speaker leakage between splits")
+    if not records:
+        raise ValueError("Empty dataset")
+    return {
+        split: score(r for r in records if r.split == split)
+        for split in sorted(set(speakers.values()))
+    }
+
+
+def ratio(values):
+    observed = [v for v in values if v is not None]
+    return {
+        "n": len(observed),
+        "rate": sum(observed) / len(observed) if observed else None,
+    }
+
+
 def score(records):
     buckets = defaultdict(list)
     for r in records:
         ref = words(r.reference)
         if not ref:
             raise ValueError("Empty reference")
-        pair = (len(ref), distance(ref, words(r.transcript)), r)
-        for bucket in ("all", r.language, r.language + "/" + r.condition):
+        hyp = words(r.transcript)
+        pair = (
+            len(ref),
+            distance(ref, hyp),
+            r,
+            len("".join(ref)),
+            distance("".join(ref), "".join(hyp)),
+        )
+        for bucket in (
+            "all",
+            r.language,
+            r.language + "/" + r.condition,
+            "speed/" + r.speed,
+            "accent/" + r.accent_group,
+            "length/" + ("short" if len(ref) <= 6 else "long"),
+            *["phenomenon/" + x for x in sorted(r.phenomena)],
+        ):
             buckets[bucket].append(pair)
     if not buckets:
         raise ValueError("No observations")
@@ -64,6 +128,27 @@ def score(records):
             completed=complete,
             accent_groups=len({r.accent_group for r in rows}),
             wer=sum(x[1] for x in values) / sum(x[0] for x in values),
+            cer=sum(x[4] for x in values) / sum(x[3] for x in values),
+            intent=ratio(
+                r.expected_intent == r.predicted_intent
+                for r in rows
+                if r.expected_intent is not None
+            ),
+            entities_exact=ratio(
+                r.expected_entities == r.predicted_entities
+                for r in rows
+                if r.expected_entities is not None
+            ),
+            code_switch=ratio(
+                r.switch_preserved for r in rows if "switch" in r.phenomena
+            ),
+            unclear_accuracy=ratio(
+                r.expected_unclear == r.detected_unclear
+                for r in rows
+                if r.expected_unclear is not None
+            ),
+            clarification=ratio(r.clarified for r in rows),
+            completion=ratio(r.completed for r in rows),
             median_ms=median(r.latency_ms for r in rows),
             billed_usd=cost,
             usd_per_completion=cost / complete
@@ -82,7 +167,7 @@ if __name__ == "__main__":
     with args.observations.open(encoding="utf-8") as f:
         print(
             json.dumps(
-                score(
+                evaluate(
                     Observation.model_validate_json(line) for line in f if line.strip()
                 ),
                 indent=2,

@@ -21,7 +21,7 @@ class Settings(BaseSettings):
         default_factory=lambda: SecretStr(""), exclude=True, repr=False
     )
     gemini_model: str = "gemini-2.5-flash"
-    stt_provider: Literal["browser", "gemini"] = "browser"
+    stt_provider: Literal["browser", "gemini", "scribe"] = "browser"
     tts_provider: Literal["browser", "elevenlabs"] = "browser"
     elevenlabs_api_key: SecretStr = Field(
         default_factory=lambda: SecretStr(""), exclude=True, repr=False
@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     origins: str = "http://localhost:8000,http://127.0.0.1:8000,http://localhost:5173,http://127.0.0.1:5173"
 
     service: Literal["prayagraj", "fixture"] = "prayagraj"
+    hosted: bool = False
+    provider_calls_per_minute: int = Field(60, ge=0, le=600)
     secure_cookie: bool = False
     require_account: bool = False
     session_hours: int = Field(12, ge=1, le=168)
@@ -46,6 +48,8 @@ class Settings(BaseSettings):
 
     @property
     def stt(self):
+        if self.stt_provider == "scribe":
+            return "scribe" if self.live_ai and self.elevenlabs_api_key else "browser"
         return self.stt_provider if self.ai else "browser"
 
     @property

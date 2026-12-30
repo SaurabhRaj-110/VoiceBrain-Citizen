@@ -97,6 +97,7 @@ export function Account({ l, done }: { l: Local; done: (s: Session) => void }) {
   );
 }
 export function Reader({ l }: { l: Local }) {
+  const [purpose, setPurpose] = useState("public");
   const [doc, setDoc] = useState<DocumentRead>(),
     [status, setStatus] = useState("");
   return (
@@ -104,15 +105,33 @@ export function Reader({ l }: { l: Local }) {
       <h2>{l("Read a document", "दस्तावेज़ पढ़ें", "Document padhein")}</h2>
       <p>
         {l(
-          "Upload a public notice only. Avoid ID cards or personal records. Text stays on this server during extraction and is never used as verified guidance.",
-          "केवल सार्वजनिक सूचना भेजें। पहचान पत्र या निजी रिकॉर्ड न भेजें। इसका पाठ प्रमाणित मार्गदर्शन का स्रोत नहीं है।",
-          "Sirf public notice bhejein. ID ya private record na bhejein. Yeh verified source nahi hai.",
+          "Use only public notices or synthetic supporting samples. Avoid ID cards or personal records. Text stays on this server during extraction and is never used as verified guidance.",
+          "केवल सार्वजनिक सूचना या काल्पनिक उदाहरण भेजें। पहचान पत्र या निजी रिकॉर्ड न भेजें। इसका पाठ प्रमाणित मार्गदर्शन का स्रोत नहीं है।",
+          "Sirf public notice ya synthetic sample bhejein. ID ya private record na bhejein. Yeh verified source nahi hai.",
         )}
       </p>
       <small>
         PDF · JPG · PNG · TXT · JSON · 5 MB · 5 {l("pages", "पृष्ठ", "pages")}
       </small>
+      <label>
+        {l("Document type", "दस्तावेज़ का प्रकार", "Document type")}{" "}
+        <select
+          value={purpose}
+          onChange={(e) => {
+            setPurpose(e.target.value);
+            setDoc(undefined);
+          }}
+        >
+          <option value="public">
+            {l("Public notice", "सार्वजनिक सूचना", "Public notice")}
+          </option>
+          <option value="supporting">
+            {l("Supporting sample", "सहायक उदाहरण", "Sample")}
+          </option>
+        </select>
+      </label>
       <input
+        key={purpose}
         type="file"
         aria-label="Document"
         accept=".pdf,.png,.jpg,.jpeg,.txt,.json"
@@ -124,7 +143,7 @@ export function Reader({ l }: { l: Local }) {
           setStatus(l("Reading…", "पढ़ रहे हैं…", "Reading…"));
           e.target.disabled = true;
           try {
-            setDoc(await api<DocumentRead>("document", f));
+            setDoc(await api<DocumentRead>("document?purpose=" + purpose, f));
             setStatus("");
           } catch (error) {
             setStatus(String(error));
@@ -142,6 +161,15 @@ export function Reader({ l }: { l: Local }) {
               <small>
                 p. {p.page} {p.ocr ? "· OCR" : ""} · {p.topics.join(", ")}
               </small>
+              {p.needs_review && (
+                <strong>
+                  {l(
+                    "Check the text against the original. OCR may be wrong.",
+                    "मूल से मिलाएँ। पाठ में गलती हो सकती है।",
+                    "Original se check karein. OCR galat ho sakta hai.",
+                  )}
+                </strong>
+              )}
               <p className="preview">{p.preview}</p>
             </article>
           ))}

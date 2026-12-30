@@ -1,13 +1,15 @@
 """Session boundary and bounded ASGI request streams."""
 
-import time
 import secrets
-from threading import Lock, BoundedSemaphore
-from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+import time
+from threading import BoundedSemaphore, Lock
+
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
-from .models import Login
+from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+
+from .models import Login, PasswordChange
 
 COOKIE = "vb_session"
 
@@ -39,10 +41,13 @@ class Limits:
 
 
 class Boundary:
-    def __init__(self, app, origins, limits, rate):
+    def __init__(self, app, origins, limits, rate, hosted):
+        self.hosted = hosted
         self.app, self.origins, self.limits, self.rate = app, origins, limits, rate
 
     async def __call__(self, scope, receive, send):
+        if self.hosted and scope["type"] == "http" and scope.get("scheme") != "https":
+            return await failure(403, "HTTPS required")(scope, receive, send)
         if scope["type"] != "http" or not scope["path"].startswith("/api/"):
             return await self.app(scope, receive, send)
         req = Request(scope)
@@ -73,9 +78,10 @@ class Boundary:
                 event = await receive()
                 if event["type"] == "http.disconnect":
                     return
-                body.extend(event.get("body", b""))
-                if len(body) > limit:
+                chunk = event.get("body", b"")
+                if len(body) + len(chunk) > limit:
                     return await failure(413, "Request too large")(scope, receive, send)
+                body.extend(chunk)
                 if not event.get("more_body"):
                     break
             sent = False
@@ -100,13 +106,13 @@ def sessions(store, settings):
     def identity(request: Request):
         return store.identity(request.cookies.get(COOKIE, ""))[0]
 
-    def issue(request, response, owner, name):
+    def issue(request, response, owner, name, password_hash=None):
         if COOKIE in request.cookies:
             store.revoke(request.cookies[COOKIE])
         ttl = settings.session_hours * 3600
         response.set_cookie(
             COOKIE,
-            store.issue(owner, ttl),
+            store.issue(owner, ttl, password_hash),
             max_age=ttl,
             httponly=True,
             secure=settings.secure_cookie,
@@ -133,8 +139,8 @@ def sessions(store, settings):
     def register(x: Login, request: Request, response: Response):
         name = x.username.lower()
         with workers:
-            owner, _ = store.account(name, hasher.hash(x.password))
-        return issue(request, response, owner, name)
+            owner, password_hash = store.account(name, hasher.hash(x.password))
+        return issue(request, response, owner, name, password_hash)
 
     @router.post("/auth/login")
     def login(x: Login, request: Request, response: Response):
@@ -147,7 +153,30 @@ def sessions(store, settings):
             raise HTTPException(401, "Invalid credentials")
         if not row:
             raise HTTPException(401, "Invalid credentials")
-        return issue(request, response, row[0], name)
+        return issue(request, response, row[0], name, row[1])
+
+    @router.post("/auth/password", status_code=204)
+    def password(x: PasswordChange, request: Request, response: Response):
+        owner, name = store.identity(request.cookies.get(COOKIE, ""))
+        if not name:
+            raise HTTPException(403, "Account required")
+        row = store.account(name)
+        with workers:
+            try:
+                hasher.verify(row[1], x.current)
+            except VerificationError:
+                raise HTTPException(401, "Invalid credentials")
+            if x.current == x.replacement:
+                raise HTTPException(422, "Choose a different password")
+            new_hash = hasher.hash(x.replacement)
+        store.rotate_password(owner, row[1], new_hash)
+        response.delete_cookie(
+            COOKIE,
+            path="/",
+            secure=settings.secure_cookie,
+            httponly=True,
+            samesite="strict",
+        )
 
     @router.delete("/session", status_code=204)
     def logout(request: Request, response: Response):

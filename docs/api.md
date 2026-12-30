@@ -37,3 +37,7 @@ Open one WebSocket per action with the session cookie and an allowed Origin. Sen
 - Invalid session, revision, consent or action closes with 1008. Bad audio uses 1003, oversize uses 1009 and provider failures use 1011. An origin or connection-limit refusal can occur before upgrade.
 
 Browser-native speech uses no application socket. The editable transcript enters the ordinary turn endpoint only when sent.
+
+### 3.0 streaming extension
+
+STT_PROVIDER=scribe with LIVE_AI=true, a server-side ElevenLabs key and consent uses Scribe v2 Realtime. Send 16 kHz PCM16 with whole samples. Before the zero-length terminator the server can send interim JSON with partial=true and text. Replace the draft on each event. Only the final text and unclear flag finish the turn. Closing cancels the stream. For mixed speech Scribe chooses its own language. Gemini remains batch. Browser recognition depends on the device. The worklet ends a cloud turn after at least three energetic 64 ms frames and 19 quiet frames, or the user can stop manually. This energy heuristic needs field calibration.

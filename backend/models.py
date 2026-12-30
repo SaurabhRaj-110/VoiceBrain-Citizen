@@ -96,3 +96,9 @@ class Login(Model):
     model_config = ConfigDict(str_strip_whitespace=False)
     username: str = Field(pattern=r"^[a-zA-Z0-9_-]{3,40}$")
     password: str = Field(min_length=15, max_length=128, repr=False)
+
+
+class PasswordChange(Model):
+    model_config = ConfigDict(str_strip_whitespace=False)
+    current: str = Field(min_length=15, max_length=128, repr=False)
+    replacement: str = Field(min_length=15, max_length=128, repr=False)

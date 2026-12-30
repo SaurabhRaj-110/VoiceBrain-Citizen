@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from typing import Protocol
 from uuid import UUID
+
 from .models import Case, Plan, Transcript
 from .pack import Rule
 
@@ -17,6 +18,9 @@ class LanguageModel(Protocol):
 
 
 class Recognizer(Protocol):
+    async def recognize(
+        self, frames: AsyncIterator[bytes], lang: str, partial
+    ) -> Transcript: ...
     async def transcribe(self, pcm: bytes, rate: int, lang: str) -> Transcript: ...
 
 

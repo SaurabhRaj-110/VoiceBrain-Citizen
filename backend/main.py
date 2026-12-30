@@ -3,17 +3,19 @@ import logging
 import sqlite3
 import time
 from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+
+from . import documents, speech
 from .api import routes
 from .config import NOTICE, ROOT, Settings
 from .pack import load_pack
 from .providers import Providers
-from .storage import Store
 from .security import Boundary, Limits, failure, sessions
-from . import speech, documents
+from .storage import Store
 
 
 def create_app(settings=None, *, providers=None):
@@ -24,6 +26,14 @@ def create_app(settings=None, *, providers=None):
     origins = [o.strip() for o in s.origins.split(",")]
     if not all(o.startswith(("http://", "https://")) and "*" not in o for o in origins):
         raise ValueError("Explicit HTTP origins required")
+    if s.hosted and (
+        not s.secure_cookie
+        or not s.require_account
+        or any(not origin.startswith("https://") for origin in origins)
+    ):
+        raise ValueError(
+            "Hosted mode requires HTTPS origins, secure cookies and accounts"
+        )
     limits = Limits()
 
     async def cleanup():
@@ -43,11 +53,15 @@ def create_app(settings=None, *, providers=None):
                 await job
             await providers.close()
 
-    app = FastAPI(title="VoiceBrain Citizen", version="2.0", lifespan=lifespan)
+    app = FastAPI(title="VoiceBrain Citizen", version="3.0", lifespan=lifespan)
     app.state.providers = providers
     app.state.store = store
     app.add_middleware(
-        Boundary, origins=origins, limits=limits, rate=s.requests_per_minute
+        Boundary,
+        origins=origins,
+        limits=limits,
+        rate=s.requests_per_minute,
+        hosted=s.hosted,
     )
     app.add_middleware(
         CORSMiddleware,
@@ -76,6 +90,8 @@ def create_app(settings=None, *, providers=None):
             response = await call_next(request)
         except Exception:
             response = failure(500, "Unable to complete request.")
+        if s.hosted:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         response.headers.update(
             {
                 "Cache-Control": "no-store",
@@ -119,7 +135,7 @@ def create_app(settings=None, *, providers=None):
 
     auth, identity = sessions(store, s)
     app.include_router(auth)
-    app.include_router(routes(store, identity, s, pack, providers))
+    app.include_router(routes(store, identity, s, pack, providers, limits))
     documents.install(app, identity, pack, s, limits)
     speech.install(app, s, store, origins, limits, providers, providers)
     dist = ROOT / "frontend/dist"

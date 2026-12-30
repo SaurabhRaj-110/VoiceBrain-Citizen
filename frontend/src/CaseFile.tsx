@@ -43,7 +43,7 @@ export function CaseFile({
       <Source show={show} evidence={c.sources[c.pathway]} />
       <div className="items">
         {c.rows.map((r) => (
-          <article key={r.key}>
+          <article key={r.key} aria-label={r.name}>
             <div className="row">
               <b>{r.name}</b>
               <span className={r.status}>{status[r.status]}</span>
@@ -51,6 +51,14 @@ export function CaseFile({
             <small>
               {roles[r.role]} {r.condition}
             </small>
+            {r.pending && (
+              <strong>
+                {l("Please confirm", "पुष्टि करें", "Confirm karein")} ·{" "}
+                {r.pending === "yes"
+                  ? l("Yes", "हाँ", "Haan")
+                  : l("No", "नहीं", "Nahi")}
+              </strong>
+            )}
             <p>
               {r.explanation} {r.action}
             </p>
@@ -102,6 +110,18 @@ export function CaseFile({
           <a
             className="primary"
             download
+            href={"/api/cases/" + c.id + "/export.docx"}
+          >
+            <Download size={18} />
+            {l(
+              "Save Word document (.docx)",
+              "वर्ड फ़ाइल सहेजें (.docx)",
+              "Word file save karein (.docx)",
+            )}
+          </a>
+          <a
+            className="secondary"
+            download
             href={"/api/cases/" + c.id + "/export"}
           >
             <Download size={18} />
@@ -109,7 +129,8 @@ export function CaseFile({
               "Download case file",
               "फ़ाइल डाउनलोड करें",
               "File download karein",
-            )}
+            )}{" "}
+            · Markdown
           </a>
         </div>
       )}
@@ -123,6 +144,9 @@ export function EvidenceList({ items, l }: { items: Evidence[]; l: Local }) {
       {items.map((e, i) => (
         <article key={i}>
           <h3>{e.title}</h3>
+          <small>
+            {l("Requirement", "ज़रूरत", "Requirement")} · {e.rule} · {e.source}
+          </small>
           <small>
             {e.authority} · {e.status.replace("_", " ")}
           </small>

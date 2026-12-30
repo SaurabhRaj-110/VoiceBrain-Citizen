@@ -1,0 +1,4 @@
+data/prayagraj/*.txt text eol=lf
+data/prayagraj/manifest.json text eol=lf
+data/test_fixtures/*.txt text eol=lf
+data/test_fixtures/manifest.json text eol=lf

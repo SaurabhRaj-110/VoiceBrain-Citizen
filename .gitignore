@@ -52,3 +52,10 @@ data/*
 !data/approved_pack/
 data/approved_pack/*
 !data/approved_pack/README.md
+*.jsonl
+*.flac
+*.aac
+*.opus
+*.pcm
+recordings/
+private/

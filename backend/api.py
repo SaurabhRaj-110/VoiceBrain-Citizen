@@ -1,13 +1,17 @@
 import logging
+from time import perf_counter
 from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from starlette.concurrency import run_in_threadpool
-from .models import Case, Change, Revision, Start, Turn, Preferences
-from .contracts import Cases, LanguageModel
+
+from . import metrics
 from . import workflow as flow
+from .contracts import Cases, LanguageModel
+from .models import Case, Change, Preferences, Revision, Start, Turn
 
 
-def routes(store: Cases, identity, s, pack, model: LanguageModel):
+def routes(store: Cases, identity, s, pack, model: LanguageModel, limits):
     api = APIRouter(prefix="/api/cases")
     user = Depends(identity)
 
@@ -56,19 +60,31 @@ def routes(store: Cases, identity, s, pack, model: LanguageModel):
     @api.post("/{id}/turn")
     async def turn(id: UUID, x: Turn, owner=user):
         c = await run_in_threadpool(store.get, owner, id, x.revision)
+        started = perf_counter()
+        stats = {"application_retries": 0, "provider_failures": 0}
+        metrics.current.set(stats)
         plan = None
         engine = "rules"
         if s.ai and c.consent and not flow.guard(x, pack):
             try:
+                if not limits.allow("provider", s.provider_calls_per_minute):
+                    raise TimeoutError("Call budget exhausted")
+                model_start = perf_counter()
                 plan = await model.interpret(c, pack, x.text)
+                stats["gemini_ms"] = metrics.elapsed(model_start)
                 engine = "gemini"
             except Exception as exc:
+                stats["provider_failures"] = 1
                 logging.getLogger("uvicorn.error").warning(
                     '{"fallback":"rules","error":"%s"}', type(exc).__name__
                 )
                 engine = "fallback"
+        workflow_start = perf_counter()
         flow.respond(c, pack, x, plan, engine)
-        return await run_in_threadpool(commit, owner, c)
+        stats["workflow_ms"] = metrics.elapsed(workflow_start)
+        result = await run_in_threadpool(commit, owner, c)
+        stats["turn_ms"] = metrics.elapsed(started)
+        return {**result, "metrics": stats}
 
     @api.post("/{id}/change")
     def change(id: UUID, x: Change, owner=user):
@@ -85,6 +101,8 @@ def routes(store: Cases, identity, s, pack, model: LanguageModel):
         engine = "rules"
         if s.ai and c.consent:
             try:
+                if not limits.allow("provider", s.provider_calls_per_minute):
+                    raise TimeoutError("Call budget exhausted")
                 keys = await model.outline(c, pack, keys)
                 engine = "gemini"
             except Exception:
@@ -98,6 +116,35 @@ def routes(store: Cases, identity, s, pack, model: LanguageModel):
             flow.export(store.get(owner, id), pack),
             media_type="text/markdown",
             headers={"Content-Disposition": "attachment; filename=voicebrain-case.md"},
+        )
+
+    @api.get("/{id}/export.docx")
+    def word(id: UUID, owner=user):
+        from io import BytesIO
+
+        from docx import Document
+
+        lines = flow.report_lines(store.get(owner, id), pack)
+        doc = Document()
+        doc.core_properties.author = "VoiceBrain Citizen"
+        for line in lines:
+            if not line:
+                continue
+            if line.startswith("#"):
+                doc.add_heading(line.lstrip("# "), level=line.count("#", 0, 3) - 1)
+            else:
+                doc.add_paragraph(
+                    line.removeprefix("> "),
+                    style="Quote" if line.startswith("> ") else "Normal",
+                )
+        buf = BytesIO()
+        doc.save(buf)
+        return Response(
+            buf.getvalue(),
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={
+                "Content-Disposition": "attachment; filename=voicebrain-case.docx"
+            },
         )
 
     return api

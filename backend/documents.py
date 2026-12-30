@@ -1,15 +1,18 @@
 """Local, bounded document extraction. Uploaded data never enters the service index."""
 
 import asyncio
+import hashlib
 import io
 import json
 import os
 import subprocess
 import sys
-import hashlib
 from pathlib import Path
+from typing import Literal
+
 from fastapi import Depends, HTTPException, Request
 from pydantic import Field
+
 from .models import Model
 
 
@@ -86,7 +89,11 @@ def install(app, identity, pack, settings, limits):
     slots = asyncio.Semaphore(2)
 
     @app.post("/api/document")
-    async def inspect(request: Request, owner=Depends(identity)):
+    async def inspect(
+        request: Request,
+        purpose: Literal["public", "supporting"] = "public",
+        owner=Depends(identity),
+    ):
         if not limits.allow(("ocr", owner), 5):
             raise HTTPException(429, "Document limit reached")
         kind = {
@@ -156,6 +163,7 @@ def install(app, identity, pack, settings, limits):
             "pages": pages,
             "sha256": hashlib.sha256(raw).hexdigest(),
             "status": "unverified",
+            "purpose": purpose,
         }
 
 
@@ -171,5 +179,12 @@ if __name__ == "__main__":
     ):
         if i > 5 or not text.strip():
             raise ValueError("Unreadable")
-        pages.append(dict(page=i, preview=text.strip()[:1400], ocr=scan))
+        pages.append(
+            dict(
+                page=i,
+                preview=text.strip()[:1400],
+                ocr=scan,
+                needs_review=scan or "�" in text,
+            )
+        )
     print(json.dumps(pages))

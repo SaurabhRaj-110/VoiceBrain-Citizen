@@ -1,18 +1,21 @@
 """Load a reviewed claim-to-section map. No answer may cite unverified text."""
 
 import hashlib
+import json
 import re
 import sys
-from pathlib import Path
-from typing import Annotated, Literal
-
 from datetime import date
+from pathlib import Path
+from time import perf_counter
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
+
 from pydantic import Field
-from .documents import extract, chunks
 
-
+from . import metrics
+from .claims import review
 from .config import ROOT
+from .documents import chunks, extract
 from .models import Model
 
 Word = Annotated[str, Field(min_length=1)]
@@ -191,6 +194,7 @@ class Pack:
                 )
 
     def retrieve(self, text):
+        started = perf_counter()
         terms = set(re.findall(r"[a-z]{4,}", text.casefold())) - {
             "have",
             "about",
@@ -225,15 +229,31 @@ class Pack:
             )
             if exact or groups or (overlap >= 2 and overlap >= len(terms) * 0.6):
                 ranked.append((exact * 4 + overlap + int(bool(groups)), rule))
+        metrics.add("retrieval_ms", metrics.elapsed(started))
         return [r for _, r in sorted(ranked, key=lambda pair: -pair[0])]
 
 
 def load_pack(pin: str, service="fixture", lang="eng"):
     if not pin:
-        return Pack(ROOT / "data/prayagraj") if service == "prayagraj" else Pack()
+        if service != "prayagraj":
+            return Pack()
+        pack = Pack(ROOT / "data/prayagraj")
+        if (
+            pack.meta.kind != "reference"
+            or pack.digest
+            != "fe8db91191eabf9f764ce9b4daf45fda20563d2f629ad4ae955ad7d2b68c102b"
+        ):
+            raise ValueError("Pilot wording or evidence changed. Recheck before use.")
+        return pack
     pack = Pack(ROOT / "data/approved_pack", lang)
     if pack.meta.kind != "approved" or pack.digest != pin:
         raise ValueError("Expected reviewed approved pack with matching fingerprint")
+    annotations = ROOT / "data/approved_pack/reviews.json"
+    if (
+        not annotations.is_file()
+        or review(pack, json.loads(annotations.read_text("utf-8-sig")))["blocked"]
+    ):
+        raise ValueError("Approved service needs an independent review of every claim")
     return pack
 
 

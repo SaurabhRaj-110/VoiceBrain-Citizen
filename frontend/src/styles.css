@@ -941,3 +941,21 @@ dialog article a {
     transition: none !important;
   }
 }
+.partial {
+  text-align: center;
+  overflow-wrap: anywhere;
+  max-height: 6em;
+  overflow: auto;
+  color: var(--navy);
+  background: var(--mist);
+  padding: 0.6rem;
+  border-radius: 1rem;
+}
+.uncertain {
+  color: #7b4800;
+  font-weight: 700;
+  margin-top: 0.4rem;
+}
+.final .secondary {
+  margin-top: 0.5rem;
+}

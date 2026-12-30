@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
+
 from .models import Case
 
 
@@ -63,9 +64,16 @@ class Store:
                 "SELECT id,password FROM accounts WHERE name=?", (name,)
             ).fetchone()
 
-    def issue(self, owner, seconds):
+    def issue(self, owner, seconds, password_hash=None):
         token = secrets.token_urlsafe(32)
         with closing(self.connect()) as db:
+            if password_hash:
+                if not db.execute(
+                    "INSERT INTO sessions SELECT ?,id,? FROM accounts WHERE id=? AND password=?",
+                    (digest(token), int(time.time()) + seconds, owner, password_hash),
+                ).rowcount:
+                    raise HTTPException(401, "Sign in again")
+                return token
             db.execute(
                 "INSERT INTO sessions VALUES(?,?,?)",
                 (digest(token), owner, int(time.time()) + seconds),
@@ -145,3 +153,13 @@ class Store:
                 "DELETE FROM cases WHERE id=? AND owner=?", (str(id), owner)
             ).rowcount:
                 raise HTTPException(404, "Case not found")
+
+    def rotate_password(self, owner, old_hash, new_hash):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute(
+                "UPDATE accounts SET password=? WHERE id=? AND password=?",
+                (new_hash, owner, old_hash),
+            ).rowcount:
+                raise HTTPException(409, "Credentials changed. Sign in again.")
+            db.execute("DELETE FROM sessions WHERE owner=?", (owner,))

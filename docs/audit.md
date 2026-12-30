@@ -13,3 +13,7 @@ Baseline reviewed at af8fb95312f02ec33b5932cbe68ed323e40b7df7. The local source 
 | Validation | Fourteen scripted text examples could not establish speech accuracy or public-service safety. | Retain the baseline. Add separate holdout scripts, private audio scoring, browser checks and explicit limitations. |
 
 The implementation order was isolation, evidence and dialogue, audio, UI, then regression testing and documentation. Remaining blockers include independent approval, human review of translated claims, real speech and accessibility testing, and security and load review. See [verification](verification.md) and [security](security.md).
+
+## 3.0 baseline · 2026-12-30
+
+The working tree matched commit 71be05dff7bfad8aa4f0bab369c4484d2ccc5efc. Before edits, pytest passed 44 tests in 12.59 seconds on Linux and the production TypeScript and Vite build passed. The existing socket transported frames but accumulated Gemini input until the end marker. Browser recognition could show interim drafts. Other gaps included self-reported speech outcomes, no independent meaning check, untested desktop saving and no hosted release gate. This release retains the workflow, routes, React layout, SQLite storage and development fixtures.

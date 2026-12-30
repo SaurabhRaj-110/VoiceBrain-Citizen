@@ -1,11 +1,13 @@
 import secrets
-from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from unittest.mock import AsyncMock
+
 import pytest
-from fastapi.testclient import TestClient
 from fastapi import HTTPException
-from backend.main import create_app, Settings
+from fastapi.testclient import TestClient
+
+from backend.main import Settings, create_app
 from backend.security import COOKIE
 
 
@@ -223,3 +225,66 @@ def test_invalid_audio_and_revoked_socket(config):
                     ws.send_bytes(b"")
                 assert ws.receive()["code"] == expected
     app.state.providers.transcribe.assert_not_called()
+
+
+def test_hosted_policy(config):
+    config.hosted = True
+    with pytest.raises(ValueError, match="Hosted"):
+        create_app(config)
+    config.origins = "https://testserver"
+    config.require_account = config.secure_cookie = True
+    app = create_app(config)
+    with TestClient(app) as http:
+        assert http.get("/api/config").status_code == 403
+    with TestClient(app, base_url="https://testserver") as https:
+        r = https.post(
+            "/api/auth/register",
+            json={"username": "alpha", "password": secrets.token_urlsafe(20)},
+        )
+        assert (
+            "Secure" in r.headers["set-cookie"]
+            and "Strict-Transport-Security" in r.headers
+        )
+
+
+def test_password_revoke_every_session(config):
+    app = create_app(config)
+    old, new = secrets.token_urlsafe(25), secrets.token_urlsafe(25)
+    with TestClient(app) as a, TestClient(app) as b:
+        credentials = {"username": "beta", "password": old}
+        a.post("/api/auth/register", json=credentials).raise_for_status()
+        b.post("/api/auth/login", json=credentials).raise_for_status()
+        assert (
+            a.post(
+                "/api/auth/password", json={"current": new, "replacement": old}
+            ).status_code
+            == 401
+        )
+        assert (
+            a.post(
+                "/api/auth/password", json={"current": old, "replacement": new}
+            ).status_code
+            == 204
+        )
+        assert b.get("/api/cases").status_code == 401
+        assert b.post("/api/auth/login", json=credentials).status_code == 401
+        assert b.post(
+            "/api/auth/login", json={**credentials, "password": new}
+        ).is_success
+
+
+def test_spending_cutoff(config):
+    config.live_ai = True
+    config.gemini_api_key = secrets.token_hex(20)
+    config.provider_calls_per_minute = 0
+    app = create_app(config)
+    app.state.providers.interpret = AsyncMock()
+    with TestClient(app) as t:
+        guest(t)
+        case = t.post("/api/cases", json={"consent": True}).json()
+        r = t.post(
+            "/api/cases/" + case["id"] + "/turn",
+            json={"revision": 0, "text": "library card"},
+        )
+        assert r.json()["history"][0]["engine"] == "fallback"
+    app.state.providers.interpret.assert_not_called()

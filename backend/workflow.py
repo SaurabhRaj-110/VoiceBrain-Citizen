@@ -1,9 +1,9 @@
-import re
 import html
-from . import dialogue
+import re
 
 from fastapi import HTTPException
 
+from . import dialogue
 from .config import NOTICE
 from .models import Case, Change, Event, Turn
 from .pack import Pack, matches
@@ -298,6 +298,8 @@ def update(c, p, items, confirmed=False):
             continue
         v = items[k]
         changes[k] = v
+        if c.final:
+            c.history = [event for event in c.history if event.decision != "final"]
         c.final = False
         c.summary_order = []
         c.pending.pop(k, None)
@@ -543,6 +545,28 @@ def respond(c: Case, p: Pack, x: Turn, plan=None, engine="rules"):
         (v for v, words in [("unsure", MAYBE), ("no", NO), ("yes", YES)] if t in words),
         None,
     )
+    correction = matches(
+        t,
+        [
+            "actually",
+            "correction",
+            "i meant",
+            "sorry",
+            "galti",
+            "mera matlab",
+            "मेरा मतलब",
+            "गलती",
+        ],
+    )
+    previous = next(
+        (
+            k
+            for e in reversed(c.history)
+            for k in e.changes
+            if k in c.values or k in c.pending
+        ),
+        None,
+    )
     implied = dialogue.implicit_topic(t, c, p, current)
     if (
         t.rstrip("?") in ("why", "kyun", "kyu", "क्यों", "explain", "samjhao")
@@ -623,7 +647,9 @@ def respond(c: Case, p: Pack, x: Turn, plan=None, engine="rules"):
     first = not any(e.decision == "pathway" for e in c.history)
     fields = [r for r in hits if r.key in p.fields]
     query = (
-        matches(t, QUESTION + DOCS)
+        matches(
+            t, QUESTION + DOCS + ["kyun", "kyu", "iska matlab", "फिर क्यों", "दोनों क्यों"]
+        )
         or dialogue.asked_about(t)
         or "?" in t
         or (plan and plan.intent == "question")
@@ -633,7 +659,10 @@ def respond(c: Case, p: Pack, x: Turn, plan=None, engine="rules"):
         for clause in re.split(r"[,.;।]|\b(?:and|but|aur|lekin)\b|और|लेकिन", t):
             found = [r for r in fields if matches(clause, r.aliases + r.negative)]
             for r in found:
-                items[r.key] = classify(clause, r) if len(found) == 1 else "unsure"
+                answer = classify(clause, r) if len(found) == 1 else "unsure"
+                items[r.key] = (
+                    "unsure" if r.key in items and items[r.key] != answer else answer
+                )
         if (
             implied
             and implied in fields
@@ -666,6 +695,12 @@ def respond(c: Case, p: Pack, x: Turn, plan=None, engine="rules"):
                     and f.key not in items
                 ):
                     items[f.key] = "unsure" if matches(t, MAYBE) else f.value
+    if not query and not fields and c.intent and not direct:
+        target = previous if correction else current
+        if target and matches(t, ["yes", "haan", "हाँ", "जी हाँ"]) and matches(t, NO):
+            items[target] = "unsure"
+        elif correction and target and not hits:
+            items[target] = classify(t, p.rules[target])
     for k in items:
         if dialogue.incomplete(t, k) and not matches(t, MAYBE):
             items[k] = "no"
@@ -871,7 +906,7 @@ def finish(c, p, order, engine):
     )
 
 
-def export(c, p):
+def report_lines(c, p):
     if not c.final:
         raise HTTPException(409, "Review required")
     data = view(c, p)
@@ -884,6 +919,25 @@ def export(c, p):
         localize(p.pathway.explain, language(c)),
         "## Review",
         "Missing required answers — " + (", ".join(data["unknown"]) or "none"),
+        "## Confirmed information",
+        *[
+            r["name"] + " — " + r["value"]
+            for r in data["rows"]
+            if r["value"] in ("yes", "no")
+        ],
+        "## Available documents",
+        ", ".join(r["name"] for r in data["rows"] if r["status"] == "AVAILABLE")
+        or "None recorded",
+        "## Missing documents",
+        ", ".join(r["name"] for r in data["rows"] if r["status"] == "MISSING")
+        or "None recorded",
+        "## Unconfirmed facts",
+        ", ".join(
+            r["name"]
+            for r in data["rows"]
+            if r["status"] in ("NEEDS_CONFIRMATION", "NOT_ESTABLISHED")
+        )
+        or "None recorded",
         "## Personalized checklist",
     ]
     for r in data["rows"]:
@@ -901,7 +955,10 @@ def export(c, p):
         [
             "## Next action",
             data["action"],
-            localize(p.referral.explain, language(c)),
+            "## Referral",
+            localize(p.referral.explain, language(c)) + f" [{p.referral.key}]",
+            "## Limitations",
+            "Answers are self-reported. Check current requirements with the issuing authority. This file is for preparation only.",
             "## Uncertainties",
         ]
     )
@@ -924,6 +981,12 @@ def export(c, p):
                     "SHA-256 · " + ref["sha256"],
                 ]
             )
+
+    return lines
+
+
+def export(c, p):
+    lines = report_lines(c, p)
 
     def safe(line):
         return re.sub(

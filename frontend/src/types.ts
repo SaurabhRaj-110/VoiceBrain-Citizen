@@ -45,6 +45,7 @@ export interface Turn {
   engine: string;
 }
 export interface Case {
+  metrics?: Record<string, number>;
   consent: boolean;
   unknown: string[];
   id: string;
@@ -74,6 +75,12 @@ export interface Recent {
 }
 export interface DocumentRead {
   status: string;
-  pages: { preview: string; page: number; ocr: boolean; topics: string[] }[];
+  pages: {
+    preview: string;
+    page: number;
+    ocr: boolean;
+    needs_review: boolean;
+    topics: string[];
+  }[];
 }
 export type Local = (en: string, hi: string, mix?: string) => string;

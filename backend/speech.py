@@ -1,12 +1,20 @@
 import asyncio
 import logging
+import time
 from uuid import UUID
+
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
+
+from . import metrics
+from .contracts import Recognizer, Speaker
 from .models import Model
 from .security import COOKIE
-from .contracts import Recognizer, Speaker
+
+
+class InvalidAudio(Exception):
+    pass
 
 
 class Speech(Model):
@@ -18,8 +26,10 @@ class Speech(Model):
 def install(app, settings, store, origins, limits, stt: Recognizer, tts: Speaker):
     @app.websocket("/api/speech")
     async def speech(ws: WebSocket):
-        if ws.headers.get("origin") not in origins or not limits.allow(
-            ("ws", ws.client.host), 20
+        if (
+            (settings.hosted and ws.url.scheme != "wss")
+            or ws.headers.get("origin") not in origins
+            or not limits.allow(("ws", ws.client.host), 20)
         ):
             return await ws.close(1008)
         await ws.accept()
@@ -41,25 +51,69 @@ def install(app, settings, store, origins, limits, stt: Recognizer, tts: Speaker
                     return c
 
                 c = await authorize()
-                if x.rate and settings.stt == "gemini":
-                    data = bytearray()
-                    while True:
-                        part = await ws.receive_bytes()
-                        if not part:
-                            break
-                        if len(part) > 65536 or len(data) + len(part) > x.rate * 60:
-                            return await ws.close(1009)
-                        data.extend(part)
-                    if not data or len(data) % 2:
-                        return await ws.close(1003)
+                if x.rate and settings.stt in ("gemini", "scribe"):
+                    if settings.stt == "scribe" and x.rate != 16000:
+                        return await ws.close(1008)
+
+                    async def frames():
+                        total = 0
+                        check = time.monotonic() + 1
+                        while True:
+                            part = await ws.receive_bytes()
+                            if not part:
+                                break
+                            total += len(part)
+                            if len(part) > 65536 or total > x.rate * 60:
+                                raise InvalidAudio(1009)
+                            if len(part) % 2:
+                                raise InvalidAudio(1003)
+                            if time.monotonic() >= check:
+                                await authorize()
+                                check = time.monotonic() + 1
+                            yield part
+                        if not total:
+                            raise InvalidAudio(1003)
+                        await authorize()
+
+                    async def partial(text):
+                        await ws.send_json({"partial": True, "text": text})
+
+                    if not limits.allow("provider", settings.provider_calls_per_minute):
+                        return await ws.close(1013)
+                    metrics.current.set({})
+                    if settings.stt == "scribe":
+                        result = await stt.recognize(frames(), c.language, partial)
+                    else:
+                        data = bytearray()
+                        async for part in frames():
+                            data.extend(part)
+                        result = await stt.transcribe(bytes(data), x.rate, c.language)
                     await authorize()
-                    result = await stt.transcribe(bytes(data), x.rate, c.language)
-                    await authorize()
-                    await ws.send_json(result.model_dump())
+                    usage = metrics.current.get()
+                    await ws.send_json(
+                        {**result.model_dump(), **({"metrics": usage} if usage else {})}
+                    )
                 elif not x.rate and settings.tts == "elevenlabs" and c.history:
+                    if not limits.allow("provider", settings.provider_calls_per_minute):
+                        return await ws.close(1013)
 
                     async def play():
+                        deadline = time.monotonic() + 1
+                        total = 0
+                        start = time.monotonic()
                         async for part in tts.stream(c.history[-1].reply, c.language):
+                            if not total:
+                                logging.getLogger("uvicorn.error").info(
+                                    '{"elevenlabs_first_audio_ms":%.2f,"characters":%d}',
+                                    1000 * (time.monotonic() - start),
+                                    len(c.history[-1].reply),
+                                )
+                            total += len(part)
+                            if total > 24000 * 2 * 45:
+                                raise ValueError("Audio too long")
+                            if time.monotonic() >= deadline:
+                                await authorize()
+                                deadline = time.monotonic() + 1
                             await ws.send_bytes(part)
 
                     async with asyncio.TaskGroup() as group:
@@ -77,6 +131,8 @@ def install(app, settings, store, origins, limits, stt: Recognizer, tts: Speaker
                 else:
                     return await ws.close(1008)
                 await ws.close()
+        except InvalidAudio as error:
+            await ws.close(error.args[0])
         except WebSocketDisconnect:
             return
         except (HTTPException, ValueError, KeyError):

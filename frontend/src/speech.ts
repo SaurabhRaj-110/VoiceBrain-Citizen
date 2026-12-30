@@ -1,3 +1,4 @@
+import { measure } from "./metrics";
 import type { Config, Case } from "./types";
 type Recognition = {
   lang: string;
@@ -6,6 +7,8 @@ type Recognition = {
   abort(): void;
   stop?(): void;
   onend: () => void;
+  onaudiostart: () => void;
+  onspeechend: () => void;
   onerror: () => void;
   onresult: (e: {
     results: ArrayLike<{
@@ -21,6 +24,10 @@ const socket = () =>
       "/api/speech",
   );
 export class Speech {
+  private limit(n: number, ms: number) {
+    const timer = setTimeout(() => this.fail(n), ms);
+    this.cleanup.push(() => clearTimeout(timer));
+  }
   private cleanup: (() => void)[] = [];
   private token = 0;
   constructor(
@@ -37,6 +44,7 @@ export class Speech {
   }
   private fail(n: number) {
     if (n !== this.token) return;
+    measure.fail();
     this.stop();
     this.warn(
       "Voice unavailable. Check your microphone and connection or use text. / आवाज़ उपलब्ध नहीं है। लिखकर भेजें।",
@@ -45,6 +53,9 @@ export class Speech {
   async listen(config: Config, c: Case) {
     this.stop();
     const n = this.token;
+    measure.listen(c.id);
+    this.limit(n, 52000);
+    this.draft("");
     this.state("listening");
     try {
       if (config.stt === "browser") {
@@ -60,11 +71,18 @@ export class Speech {
         this.endInput = () => (rec.stop ? rec.stop() : this.stop());
         this.cleanup.push(() => (this.endInput = null));
         rec.interimResults = true;
+        rec.onaudiostart = () => {
+          if (n === this.token) measure.started();
+        };
+        rec.onspeechend = () => {
+          if (n === this.token) measure.ended();
+        };
         let final = false;
         rec.onresult = (e) => {
           if (n !== this.token) return;
           const list = Array.from(e.results);
           final = list.every((r) => r.isFinal);
+          measure.transcript(final);
           const low = list.some(
             (r) => r[0].confidence > 0 && r[0].confidence < 0.65,
           );
@@ -81,10 +99,18 @@ export class Speech {
           }
         };
         rec.onerror = () => this.fail(n);
+        const timer = setTimeout(() => this.finish(), 29000);
+        this.cleanup.push(() => clearTimeout(timer));
         rec.start();
         return;
       }
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+        },
+      });
       const release = () => stream.getTracks().forEach((t) => t.stop());
       if (n !== this.token) {
         release();
@@ -105,11 +131,28 @@ export class Speech {
       let received = false;
       ws.onmessage = (e) => {
         if (n !== this.token) return;
+        let result;
+        try {
+          result = JSON.parse(e.data);
+        } catch {
+          return this.fail(n);
+        }
+        if (
+          !result ||
+          typeof result.text !== "string" ||
+          result.text.length > 500
+        )
+          return this.fail(n);
+        measure.transcript(!result.partial, result.metrics);
+        if (result.partial === true) {
+          this.draft(result.text);
+          return;
+        }
         received = true;
-        const result = JSON.parse(e.data);
-        if (result.unclear || !result.text)
+        if (result.unclear || !result.text) {
+          this.draft("");
           this.warn("Please repeat more clearly. / कृपया दोहराएँ।");
-        else this.draft(result.text);
+        } else this.draft(result.text);
         this.stop();
       };
       ws.onclose = () => {
@@ -124,6 +167,7 @@ export class Speech {
             rate: context.sampleRate,
           }),
         );
+        measure.started();
         const source = context.createMediaStreamSource(stream);
         const proc = new AudioWorkletNode(context, "voicebrain-pcm");
         source.connect(proc);
@@ -135,6 +179,10 @@ export class Speech {
         });
         proc.port.onmessage = (e) => {
           if (n !== this.token || ws.readyState !== 1) return;
+          if (e.data === "end") {
+            if (this.endInput) this.finish();
+            return;
+          }
           if (ws.bufferedAmount > 262144) {
             this.fail(n);
             return;
@@ -143,11 +191,12 @@ export class Speech {
         };
         const timer = setTimeout(() => this.finish(), 29000);
         this.endInput = () => {
+          measure.ended();
+          this.state("thinking");
           source.disconnect();
           clearTimeout(timer);
           proc.port.postMessage("flush");
           release();
-          this.state("thinking");
         };
         this.cleanup.push(() => {
           clearTimeout(timer);
@@ -168,6 +217,8 @@ export class Speech {
   speak(config: Config, c: Case) {
     this.stop();
     const n = this.token;
+    measure.speaking(c.id);
+    this.limit(n, 95000);
     this.state("speaking");
     this.highlight(0);
     try {
@@ -179,6 +230,9 @@ export class Speech {
           .filter((v) => v.lang.toLowerCase() === utterance.lang.toLowerCase());
         utterance.voice =
           voices.find((v) => v.localService) ?? voices[0] ?? null;
+        utterance.onstart = () => {
+          if (n === this.token) measure.playback();
+        };
         utterance.onboundary = (e) => {
           if (n === this.token) this.highlight(e.charIndex);
         };
@@ -191,11 +245,19 @@ export class Speech {
         return;
       }
       const ctx = new AudioContext();
-      void ctx.resume();
+      void ctx.resume().catch(() => this.fail(n));
       const ws = socket();
       this.cleanup.push(() => {
         ws.close();
         void ctx.close();
+      });
+      const players = new Set<AudioBufferSourceNode>();
+      this.cleanup.unshift(() => {
+        for (const player of players) {
+          player.disconnect();
+          player.stop();
+        }
+        players.clear();
       });
       let next = 0,
         tail: number | undefined;
@@ -206,6 +268,13 @@ export class Speech {
       };
       ws.onmessage = (e) => {
         if (n !== this.token) return;
+        if (
+          !(e.data instanceof ArrayBuffer) ||
+          e.data.byteLength > 262144 ||
+          next - ctx.currentTime > 45
+        )
+          return this.fail(n);
+        measure.bytes();
         const part = new Uint8Array(e.data);
         const bytes = new Uint8Array(part.length + Number(tail !== undefined));
         if (tail !== undefined) bytes[0] = tail;
@@ -219,10 +288,22 @@ export class Speech {
           0,
         );
         const player = ctx.createBufferSource();
+        players.add(player);
+        player.onended = () => players.delete(player);
         player.buffer = buffer;
         player.connect(ctx.destination);
         next = Math.max(next, ctx.currentTime + 0.03);
         player.start(next);
+        if (players.size === 1) {
+          const timer = setTimeout(
+            () => {
+              if (n === this.token && ctx.state === "running")
+                measure.playback();
+            },
+            Math.max(0, next - ctx.currentTime) * 1000,
+          );
+          this.cleanup.push(() => clearTimeout(timer));
+        }
         next += buffer.duration;
       };
       ws.onclose = (e) => {

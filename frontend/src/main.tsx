@@ -20,6 +20,7 @@ import {
 import "@fontsource-variable/dm-sans";
 import "./styles.css";
 import type { Config, Case, Session, Recent, Evidence, Local } from "./types";
+import { measure } from "./metrics";
 import { Speech } from "./speech";
 import { api } from "./api";
 import { Welcome, Composer, Conversation } from "./Conversation";
@@ -48,6 +49,7 @@ function App() {
   const [draft, setDraft] = useState(""),
     [busy, setBusy] = useState(false),
     [error, warn] = useState("");
+  const [interrupted, setInterrupted] = useState(false);
   const [sound, setSound] = useState(false),
     [state, setState] = useState("idle"),
     [word, setWord] = useState(-1);
@@ -80,6 +82,7 @@ function App() {
     try {
       await fn();
     } catch (err) {
+      measure.finish(false);
       voice.stop();
       const message = String(err);
       warn(message);
@@ -156,19 +159,35 @@ function App() {
     voice.stop();
     void run(async () => {
       const data = await ensure();
+      if (kind === "turn") measure.submit(data.id);
       const res = await api<Case>(path(data.id) + "/" + kind, {
         revision: data.revision,
         ...body,
       });
       apply(res);
-      if (kind === "turn") setDraft("");
+      if (kind === "turn") {
+        setDraft("");
+        measure.reply(res.metrics ?? {});
+        if (!config || !res.consent || !sound) measure.finish(true);
+      }
       if (kind === "review") setTab(true);
       if (config && res.consent && sound) voice.speak(config, res);
       await recent();
     });
   }
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && state !== "idle") {
+        voice.stop();
+        measure.reset();
+      }
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [voice, state]);
   function speak(action: AudioAction, approved = false) {
     if (!config) return;
+    setInterrupted(state === "speaking" && action === "listen");
     if (action === "listen" && state === "listening") {
       voice.finish();
       return;
@@ -197,6 +216,7 @@ function App() {
   }
   function newChat() {
     voice.stop();
+    measure.reset();
     apply();
     setPanel(null);
     warn("");
@@ -406,10 +426,25 @@ function App() {
           {error && !panel && (
             <div className="error" role="alert">
               {error}
-              <button onClick={() => warn("")}>×</button>
+              <button
+                aria-label={l("Dismiss", "बंद करें")}
+                onClick={() => warn("")}
+              >
+                ×
+              </button>
             </div>
           )}
+          {interrupted && state === "listening" && (
+            <small role="status">
+              {l(
+                "Playback stopped. Listening now.",
+                "आवाज़ रोकी। अब सुन रहा हूँ।",
+                "Playback ruka. Ab boliye.",
+              )}
+            </small>
+          )}
           <fieldset
+            aria-busy={busy}
             disabled={busy}
             className={
               "content " + (tab ? "caseView" : hasChat ? "chatView" : "home")
@@ -454,6 +489,7 @@ function App() {
                   />
                 )}
                 <Composer
+                  stt={config.stt}
                   l={l}
                   state={state}
                   draft={draft}
@@ -537,6 +573,12 @@ function App() {
               </p>
               <p>
                 {config.stt} STT · {config.tts} TTS
+                {config.stt === "gemini" &&
+                  l(
+                    " · Transcript after recording stops",
+                    " · रिकॉर्डिंग के बाद पाठ",
+                    " · Recording ke baad transcript",
+                  )}
               </p>
               {config.ai && (
                 <p>
@@ -600,6 +642,59 @@ function App() {
                     <button className="secondary" onClick={() => remove(c.id)}>
                       {l("Delete case", "फ़ाइल हटाएँ", "Delete case")}
                     </button>
+                  )}
+                  {session?.username && (
+                    <details>
+                      <summary>{l("Change password", "पासवर्ड बदलें")}</summary>
+                      <form
+                        className="account"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const data = Object.fromEntries(
+                            new FormData(e.currentTarget),
+                          );
+                          void run(async () => {
+                            await api("auth/password", data);
+                            setSession(undefined);
+                            setCases([]);
+                            newChat();
+                            setPanel("account");
+                          });
+                        }}
+                      >
+                        <label>
+                          {l("Current password", "मौजूदा पासवर्ड")}
+                          <input
+                            name="current"
+                            autoComplete="current-password"
+                            type="password"
+                            minLength={15}
+                            maxLength={128}
+                            required
+                          />
+                        </label>
+                        <label>
+                          {l(
+                            "New password · 15 characters minimum",
+                            "नया पासवर्ड · कम से कम 15 अक्षर",
+                          )}
+                          <input
+                            name="replacement"
+                            autoComplete="new-password"
+                            type="password"
+                            minLength={15}
+                            maxLength={128}
+                            required
+                          />
+                        </label>
+                        <button disabled={busy} className="primary">
+                          {l(
+                            "Update and sign out everywhere",
+                            "बदलें और सभी जगह साइन आउट करें",
+                          )}
+                        </button>
+                      </form>
+                    </details>
                   )}
                   {session?.username ? (
                     <button

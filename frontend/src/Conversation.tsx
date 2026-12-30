@@ -24,9 +24,16 @@ export function Source({
   show: (refs: Evidence[]) => void;
 }) {
   if (!evidence.length) return null;
+  evidence = Array.from(
+    new Map(evidence.map((e) => [JSON.stringify(e), e])).values(),
+  );
   const first = evidence[0];
   return (
-    <button className="source" onClick={() => show(evidence)}>
+    <button
+      aria-haspopup="dialog"
+      className="source"
+      onClick={() => show(evidence)}
+    >
       <BookOpen size={15} />
       {first.title} · {first.section}
       {evidence.length > 1 ? " +" + (evidence.length - 1) : ""}
@@ -265,6 +272,27 @@ export function Conversation({
               </span>
               <div>
                 <b>VoiceBrain</b>
+                {[
+                  "absent",
+                  "unlisted",
+                  "clarify",
+                  "conflict",
+                  "noise",
+                ].includes(e.decision) && (
+                  <small className="uncertain">
+                    {e.decision === "conflict"
+                      ? l(
+                          "Sources disagree",
+                          "स्रोतों में मतभेद",
+                          "Sources disagree",
+                        )
+                      : l(
+                          "Needs clarification",
+                          "पुष्टि बाकी",
+                          "Confirm karein",
+                        )}
+                  </small>
+                )}
                 <p>
                   <ReadAlong text={e.reply} index={e === last ? word : -1} />
                 </p>
@@ -311,6 +339,7 @@ export function Conversation({
   );
 }
 export function Composer({
+  stt,
   l,
   state,
   draft,
@@ -322,6 +351,7 @@ export function Composer({
 }: {
   l: Local;
   state: string;
+  stt: string;
   draft: string;
   setDraft: (s: string) => void;
   listen: () => void;
@@ -333,6 +363,22 @@ export function Composer({
     speaking = state === "speaking";
   return (
     <div className="inputArea">
+      {listening && (
+        <div className="partial" role="status">
+          {stt === "gemini"
+            ? l(
+                "Gemini transcribes after you stop. No live preview.",
+                "रोकने के बाद ही Gemini का पाठ मिलेगा।",
+                "Stop ke baad transcript milega.",
+              )
+            : draft ||
+              l(
+                "Waiting for speech…",
+                "बोलना शुरू करें…",
+                "Bolna shuru karein…",
+              )}
+        </div>
+      )}
       {state !== "idle" && (
         <div className={"activity " + state} role="status">
           <Wave />
@@ -351,7 +397,7 @@ export function Composer({
         className="composer"
         onSubmit={(e) => {
           e.preventDefault();
-          if (draft.trim() && !listening) send(draft);
+          if (draft.trim() && !listening && state !== "thinking") send(draft);
         }}
       >
         <button
@@ -364,7 +410,7 @@ export function Composer({
         <input
           aria-label="Your message"
           maxLength={500}
-          readOnly={listening}
+          readOnly={listening || state === "thinking"}
           placeholder={
             listening
               ? l("Listening…", "सुन रहे हैं…")
@@ -381,7 +427,7 @@ export function Composer({
         <button
           type="submit"
           aria-label="Send"
-          disabled={listening || !draft.trim()}
+          disabled={listening || state === "thinking" || !draft.trim()}
         >
           <ArrowUp size={22} />
         </button>
